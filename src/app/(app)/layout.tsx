@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     display_name: current.user.email?.split("@")[0] ?? "User",
     role: "sales",
     created_at: null,
+    hide_money: false,
   };
 
   return <AppShell profile={profile}>{children}</AppShell>;

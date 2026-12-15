@@ -20,7 +20,7 @@ import { duplicateInvoice, setInvoiceStatus } from "@/lib/actions/invoices";
 /** `balance` and `currency` let "Mark paid" open the payment dialog (full or part); without them it falls back to a plain status change. */
 type InvoiceLite = { id: string; invoice_number: string; status: string; currency?: string; balance?: number };
 
-export function InvoiceActionsMenu({ invoice, showView = true }: { invoice: InvoiceLite; showView?: boolean }) {
+export function InvoiceActionsMenu({ invoice, showView = true, showMoney = true }: { invoice: InvoiceLite; showView?: boolean; showMoney?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirm, setConfirm] = useState<"paid" | "cancelled" | null>(null);
@@ -75,9 +75,11 @@ export function InvoiceActionsMenu({ invoice, showView = true }: { invoice: Invo
             <Copy /> Duplicate
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={invoice.status === "paid" || invoice.status === "cancelled"} onSelect={() => setConfirm("paid")}>
-            <CheckCircle2 /> {hasBalance ? "Record payment" : "Mark paid"}
-          </DropdownMenuItem>
+          {showMoney && (
+            <DropdownMenuItem disabled={invoice.status === "paid" || invoice.status === "cancelled"} onSelect={() => setConfirm("paid")}>
+              <CheckCircle2 /> {hasBalance ? "Record payment" : "Mark paid"}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             disabled={invoice.status === "cancelled"}
             onSelect={() => setConfirm("cancelled")}

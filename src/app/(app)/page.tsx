@@ -23,6 +23,7 @@ import { StatusPill, TRAVELLER_TONES } from "@/components/shared/status-pill";
 import { DocsBadge, PackageBadge } from "@/components/travel/traveller-table";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
+import { canSeeMoney } from "@/lib/roles";
 import { RecordReceiptButton } from "@/components/accounts/receipt-dialog";
 import { MarkPaidButton } from "@/components/invoices/mark-paid-button";
 import { docCompleteness, groupTitle } from "@/lib/queries/travel";
@@ -39,6 +40,7 @@ export default async function DashboardPage() {
   const supabase = await createClient();
   const current = await getCurrentProfile();
   const admin = isAdmin(current?.profile);
+  const showMoney = canSeeMoney(current?.profile);
   const today = todayISO();
   const monthStart = `${today.slice(0, 7)}-01`;
   const in7 = toISODate(addDays(parseISO(today), 7));
@@ -174,13 +176,13 @@ export default async function DashboardPage() {
         <StatCard label="Next 7 days" value={travellersNext7} hint={`${formatDate(today)} to ${formatDate(in7)}`} href="/travel?view=week" tone={travellersNext7 ? "warning" : "neutral"} icon={<Plane />} />
         <StatCard label="Groups this month" value={groupsThisMonth} hint={monthLabel} href="/travel?view=month" />
         <StatCard label="Docs incomplete" value={urgent.length} hint="travellers departing within 7 days" tone={urgent.length ? "red" : "success"} href="/travel/travellers" icon={<AlertTriangle />} />
-        <StatCard label="Invoiced" value={`USD ${formatNumber(invoiced)}`} hint={`${monthLabel} · USD invoices`} href="/invoices" />
-        <StatCard label="Outstanding" value={`USD ${formatNumber(monthBalance)}`} hint={`received USD ${formatNumber(monthReceived)}`} tone={monthBalance > 0 ? "warning" : "success"} href={admin ? "/accounts/receivables" : "/invoices"} />
+        {showMoney && <StatCard label="Invoiced" value={`USD ${formatNumber(invoiced)}`} hint={`${monthLabel} · USD invoices`} href="/invoices" />}
+        {showMoney && <StatCard label="Outstanding" value={`USD ${formatNumber(monthBalance)}`} hint={`received USD ${formatNumber(monthReceived)}`} tone={monthBalance > 0 ? "warning" : "success"} href={admin ? "/accounts/receivables" : "/invoices"} />}
       </StatGrid>
 
       <SectionTabs
         defaultValue="overview"
-        tabs={[
+        tabs={[...[
           {
             value: "overview",
             label: "Today",
@@ -308,7 +310,7 @@ export default async function DashboardPage() {
             value: "inbox",
             label: "Inbox",
             badge: actionGroups.length + openApplications.length + newArrivals + unread || null,
-            tone: "red",
+            tone: "red" as const,
             content: (
               <>
       {(actionGroups.length > 0 || notifications.length > 0) && (
@@ -486,11 +488,12 @@ export default async function DashboardPage() {
               </>
             ),
           },
-          {
+          ].filter((t) => showMoney || t.value !== "billing"),
+          ...(showMoney ? [{
             value: "billing",
             label: "Billing",
             badge: monthBalance > 0 ? "due" : null,
-            tone: "warning",
+            tone: "warning" as const,
             content: (
               <div className="mt-2 grid gap-6 xl:grid-cols-2">
         <Card className="xl:order-3">
@@ -550,7 +553,7 @@ export default async function DashboardPage() {
         </Card>
               </div>
             ),
-          },
+          }] : []),
         ]}
       />
     </>

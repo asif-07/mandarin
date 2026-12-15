@@ -8,6 +8,9 @@ import { Chip } from "@/components/shared/chip";
 import { MarkPaidButton } from "@/components/invoices/mark-paid-button";
 import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { getCurrentProfile } from "@/lib/auth";
+import { canSeeMoney } from "@/lib/roles";
 import { formatDate, formatMoney } from "@/lib/format";
 
 export const metadata: Metadata = { title: "B2B invoices" };
@@ -25,6 +28,7 @@ const add = (m: Map<string, number>, c: string, v: number) => m.set(c, (m.get(c)
  * under each partner, unpaid first, with Mark as paid right there.
  */
 export default async function B2bInvoicesPage({ searchParams }: { searchParams: Promise<{ partner?: string; show?: string }> }) {
+  if (!canSeeMoney((await getCurrentProfile())?.profile)) redirect("/invoices");
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: partners }, { data: invoices, error }] = await Promise.all([

@@ -13,6 +13,7 @@ import { RecordReceiptButton } from "@/components/accounts/receipt-dialog";
 import { MarkPaidButton } from "@/components/invoices/mark-paid-button";
 import { Amount } from "@/components/accounts/money";
 import { createClient } from "@/lib/supabase/server";
+import { canSeeMoney } from "@/lib/roles";
 import { getCurrentProfile, isAdmin } from "@/lib/auth";
 import { renderInvoiceHtml } from "@/lib/pdf/invoice-template";
 import { previewTemplateAssets } from "@/lib/pdf/preview-assets";
@@ -27,6 +28,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   const supabase = await createClient();
   const current = await getCurrentProfile();
   const admin = isAdmin(current?.profile);
+  const showMoney = canSeeMoney(current?.profile);
   const { data: invoice } = await supabase
     .from("invoices")
     .select("*, invoice_items(*), creator:profiles!invoices_created_by_fkey(display_name), lead:leads(id, lead_ref, full_name), deal:deals(id, deal_ref, title), group:travel_groups!invoices_travel_group_id_fkey(id, group_ref, travel_date, label)")
@@ -115,6 +117,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
 
+          {showMoney && (
           <Card>
               <CardHeader>
                 <CardTitle className="flex flex-wrap items-center justify-between gap-2">
@@ -168,6 +171,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 {!admin && received > 0 && invoice.status !== "paid" && <p className="text-xs text-mr-muted">Part payment recorded. The receipt lines are under Accounts.</p>}
               </CardContent>
             </Card>
+          )}
 
           <Card>
             <CardHeader>

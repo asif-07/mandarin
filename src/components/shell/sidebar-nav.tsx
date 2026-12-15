@@ -20,7 +20,7 @@ const ICONS: Record<(typeof NAV_ITEMS)[number]["icon"], LucideIcon> = {
 };
 
 /** Sidebar: one entry per section; the open section lists its sub-pages underneath. */
-export function SidebarNav({ onNavigate, admin = false }: { onNavigate?: () => void; admin?: boolean }) {
+export function SidebarNav({ onNavigate, admin = false, hideMoney = false }: { onNavigate?: () => void; admin?: boolean; hideMoney?: boolean }) {
   const pathname = usePathname();
   const items = NAV_ITEMS.filter((item) => admin || !item.adminOnly) as NavItem[];
   const current = resolveNav(pathname);
@@ -30,7 +30,7 @@ export function SidebarNav({ onNavigate, admin = false }: { onNavigate?: () => v
       {items.map((item) => {
         const Icon = ICONS[item.icon];
         const active = current.item?.href === item.href && current.item?.label === item.label;
-        const children = item.children ?? [];
+        const children = (item.children ?? []).filter((c) => !(hideMoney && c.href === "/invoices/b2b"));
         return (
           <div key={item.href + item.label}>
             <Link

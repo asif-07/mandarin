@@ -29,7 +29,7 @@ function paymentState(inv: InvoiceListRow): { label: string; tone: Tone | undefi
   return { label: "Issued", tone: INVOICE_TONES[inv.status], note: `${formatMoney(inv.balance, inv.currency)} due` };
 }
 
-const columns: ColumnDef<InvoiceListRow>[] = [
+const buildColumns = (showMoney: boolean): ColumnDef<InvoiceListRow>[] => [
   {
     accessorKey: "invoice_number",
     header: "Invoice",
@@ -45,13 +45,15 @@ const columns: ColumnDef<InvoiceListRow>[] = [
     header: "Issue date",
     cell: ({ getValue }) => <span className="tnum">{formatDate(getValue<string>())}</span>,
   },
-  {
-    accessorKey: "total",
-    header: () => <div className="text-right">Total</div>,
-    cell: ({ row }) => (
-      <div className="tnum text-right font-medium">{formatMoney(row.original.total, row.original.currency)}</div>
-    ),
-  },
+  ...(showMoney
+    ? [
+        {
+          accessorKey: "total",
+          header: () => <div className="text-right">Total</div>,
+          cell: ({ row }) => <div className="tnum text-right font-medium">{formatMoney(row.original.total, row.original.currency)}</div>,
+        } satisfies ColumnDef<InvoiceListRow>,
+      ]
+    : []),
   {
     accessorKey: "status",
     header: "Status",
@@ -60,7 +62,7 @@ const columns: ColumnDef<InvoiceListRow>[] = [
       return (
         <div className="flex flex-col items-start gap-0.5">
           <StatusPill label={p.label} tone={p.tone} />
-          {p.note && <span className="tnum text-[11px] font-medium text-mr-red">{p.note}</span>}
+          {showMoney && p.note && <span className="tnum text-[11px] font-medium text-mr-red">{p.note}</span>}
         </div>
       );
     },
@@ -75,13 +77,14 @@ const columns: ColumnDef<InvoiceListRow>[] = [
     header: () => <span className="sr-only">Actions</span>,
     cell: ({ row }) => (
       <div className="text-right">
-        <InvoiceActionsMenu invoice={row.original} />
+        <InvoiceActionsMenu invoice={row.original} showMoney={showMoney} />
       </div>
     ),
   },
 ];
 
-export function InvoiceTable({ rows }: { rows: InvoiceListRow[] }) {
+export function InvoiceTable({ rows, showMoney = true }: { rows: InvoiceListRow[]; showMoney?: boolean }) {
+  const columns = buildColumns(showMoney);
   const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), manualPagination: true });
 
   return (
@@ -125,16 +128,16 @@ export function InvoiceTable({ rows }: { rows: InvoiceListRow[] }) {
                 </Link>
                 <p className="truncate text-sm text-mr-body">{inv.bill_to_name}</p>
               </div>
-              <InvoiceActionsMenu invoice={inv} />
+              <InvoiceActionsMenu invoice={inv} showMoney={showMoney} />
             </div>
             <div className="mt-3 flex items-center justify-between text-sm">
               <span className="tnum text-mr-muted">{formatDate(inv.issue_date)}</span>
-              <span className="tnum font-medium">{formatMoney(inv.total, inv.currency)}</span>
+              {showMoney && <span className="tnum font-medium">{formatMoney(inv.total, inv.currency)}</span>}
             </div>
             <div className="mt-2 flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <StatusPill label={paymentState(inv).label} tone={paymentState(inv).tone} />
-                {paymentState(inv).note && <span className="tnum text-[11px] font-medium text-mr-red">{paymentState(inv).note}</span>}
+                {showMoney && paymentState(inv).note && <span className="tnum text-[11px] font-medium text-mr-red">{paymentState(inv).note}</span>}
               </span>
               <span className="text-xs text-mr-muted">{inv.created_by_name ?? ""}</span>
             </div>

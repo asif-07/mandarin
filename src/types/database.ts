@@ -1284,6 +1284,7 @@ export type Database = {
           id: string
           role: string
           username: string
+          hide_money: boolean
         }
         Insert: {
           created_at?: string | null
@@ -1291,6 +1292,7 @@ export type Database = {
           id: string
           role?: string
           username: string
+          hide_money?: boolean
         }
         Update: {
           created_at?: string | null
@@ -1298,6 +1300,7 @@ export type Database = {
           id?: string
           role?: string
           username?: string
+          hide_money?: boolean
         }
         Relationships: []
       }

@@ -25,7 +25,8 @@ export function LoginForm({ next }: { next?: string }) {
     setPending(true);
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({
-      email: `${values.username}@${AUTH_EMAIL_DOMAIN}`,
+      // A full email address signs in as-is; a bare username belongs to the staff domain.
+      email: values.username.includes("@") ? values.username.trim().toLowerCase() : `${values.username}@${AUTH_EMAIL_DOMAIN}`,
       password: values.password,
     });
     if (error) {
@@ -51,7 +52,7 @@ export function LoginForm({ next }: { next?: string }) {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="e.g. sales"
+          placeholder="username or email"
           disabled={pending}
           aria-invalid={!!errors.username}
           {...form.register("username")}

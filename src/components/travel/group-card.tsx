@@ -68,12 +68,12 @@ const TIMING_TONE = { now: "ink", soon: "warning", later: "neutral", past: "mute
  * is still outstanding", expanding to travellers, group documents, visa,
  * invoices and actions. Used by the Travel and B2B pages so both look the same.
  */
-export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, extra }: { g: GroupCardGroup; balances: Map<string, Balance>; partnerHasLogo: boolean; defaultOpen?: boolean; extra?: ReactNode }) {
+export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, extra, showMoney = true }: { g: GroupCardGroup; balances: Map<string, Balance>; partnerHasLogo: boolean; defaultOpen?: boolean; extra?: ReactNode; showMoney?: boolean }) {
   const travellers = [...g.travellers].filter((t) => t.status !== "cancelled").sort((a, b) => a.full_name.localeCompare(b.full_name));
   const groupDocs = g.group_documents.filter((d) => !d.deleted_at);
   const coverage = groupCoverage(groupDocs);
   const complete = travellers.filter((t) => docCompleteness(t.traveller_documents, coverage).complete).length;
-  const issues = groupIssues(g, balances);
+  const issues = groupIssues(g, balances).map((i) => (!showMoney && i.key === "unpaid" ? { ...i, text: "Invoice unpaid" } : i));
   const timing = groupTiming(g);
   const invoice = groupInvoiceState(g, balances);
   const pax = groupPax(g);
@@ -258,7 +258,7 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
                         <p className="font-medium text-mr-ink">{s.service_name}</p>
                         <p className="truncate text-xs text-mr-muted">{serviceSummary(s) || "No details"}</p>
                       </div>
-                      {s.rate !== null && s.rate !== undefined && Number(s.rate) > 0 && <span className="tnum text-xs text-mr-body">{formatMoney(Number(s.rate), s.currency ?? "USD")}</span>}
+                      {showMoney && s.rate !== null && s.rate !== undefined && Number(s.rate) > 0 && <span className="tnum text-xs text-mr-body">{formatMoney(Number(s.rate), s.currency ?? "USD")}</span>}
                       {s.kind === "airport_transfer" &&
                         (() => {
                           const issued = (g.transfer_vouchers ?? []).filter((v) => v.group_service_id === s.id && v.status !== "cancelled");
@@ -360,11 +360,11 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
                   <Link href={`/invoices/${i.id}`} className="font-medium text-mr-ink hover:underline">
                     {i.invoice_number}
                   </Link>
-                  <span className="tnum text-mr-body">{formatMoney(i.total, i.currency)}</span>
+                  {showMoney && <span className="tnum text-mr-body">{formatMoney(i.total, i.currency)}</span>}
                   <Chip tone={i.status === "paid" || (i.status === "issued" && balanceOf(i) <= 0) ? "success" : i.status === "issued" ? "warning" : "neutral"}>
-                    {i.status === "paid" || (i.status === "issued" && balanceOf(i) <= 0) ? "Paid" : i.status === "issued" ? `Unpaid · ${formatMoney(balanceOf(i), i.currency)} due` : labelFor(INVOICE_STATUSES, i.status)}
+                    {i.status === "paid" || (i.status === "issued" && balanceOf(i) <= 0) ? "Paid" : i.status === "issued" ? (showMoney ? `Unpaid · ${formatMoney(balanceOf(i), i.currency)} due` : "Unpaid") : labelFor(INVOICE_STATUSES, i.status)}
                   </Chip>
-                  {i.status === "issued" && balanceOf(i) > 0 && <MarkPaidButton invoiceId={i.id} invoiceNumber={i.invoice_number} balance={balanceOf(i)} currency={i.currency} />}
+                  {showMoney && i.status === "issued" && balanceOf(i) > 0 && <MarkPaidButton invoiceId={i.id} invoiceNumber={i.invoice_number} balance={balanceOf(i)} currency={i.currency} />}
                 </li>
               ))}
             </ul>

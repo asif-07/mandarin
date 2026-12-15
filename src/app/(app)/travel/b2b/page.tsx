@@ -15,6 +15,8 @@ import { groupIssues, groupPax } from "@/lib/queries/group-status";
 import { BUCKETS } from "@/lib/constants";
 import { SearchParamInput } from "@/components/shared/url-filters";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { canSeeMoney } from "@/lib/roles";
 import { formatDateTime, todayISO } from "@/lib/format";
 
 export const metadata: Metadata = { title: "B2B groups" };
@@ -22,6 +24,7 @@ export const metadata: Metadata = { title: "B2B groups" };
 export default async function B2bGroupsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string }> }) {
   const sp = await searchParams;
   const supabase = await createClient();
+  const showMoney = canSeeMoney((await getCurrentProfile())?.profile);
   let query = supabase
     .from("travel_groups")
     .select(
@@ -113,6 +116,7 @@ export default async function B2bGroupsPage({ searchParams }: { searchParams: Pr
               key={g.id}
               g={{ ...g, workflow: { ...g, arrival_flight_time: g.arrival_flight_time ? String(g.arrival_flight_time) : null, departure_flight_time: g.departure_flight_time ? String(g.departure_flight_time) : null } }}
               balances={balances}
+              showMoney={showMoney}
               partnerHasLogo={g.partner_code ? (partnerHasLogo.get(g.partner_code) ?? false) : false}
               extra={
                 <div>

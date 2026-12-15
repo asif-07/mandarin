@@ -11,6 +11,8 @@ import { GroupCard } from "@/components/travel/group-card";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { groupIssues, groupPax } from "@/lib/queries/group-status";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { canSeeMoney } from "@/lib/roles";
 import { formatDate, todayISO, toISODate } from "@/lib/format";
 import { addMonths, addWeeks, endOfMonth, endOfWeek, format as formatDf, parseISO, startOfMonth, startOfWeek } from "date-fns";
 
@@ -20,6 +22,7 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
   const sp = await searchParams;
   const view: RangeView = sp.view === "all" || sp.view === "week" || sp.view === "month" || sp.view === "quarter" ? sp.view : "day";
   const supabase = await createClient();
+  const showMoney = canSeeMoney((await getCurrentProfile())?.profile);
   const today = todayISO();
 
   // Distinct travel dates that have groups, for navigation.
@@ -101,7 +104,7 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
     if (aUp !== bUp) return aUp ? -1 : 1;
     return aUp ? a.localeCompare(b) : b.localeCompare(a);
   });
-  const card = (g: (typeof list)[number]) => <GroupCard key={g.id} g={{ ...g, workflow: { ...g, arrival_flight_time: g.arrival_flight_time ? String(g.arrival_flight_time) : null, departure_flight_time: g.departure_flight_time ? String(g.departure_flight_time) : null } }} balances={balances} partnerHasLogo={g.partner_code ? (partnerHasLogo.get(g.partner_code) ?? false) : false} defaultOpen={view === "day" && list.length <= 2} />;
+  const card = (g: (typeof list)[number]) => <GroupCard key={g.id} g={{ ...g, workflow: { ...g, arrival_flight_time: g.arrival_flight_time ? String(g.arrival_flight_time) : null, departure_flight_time: g.departure_flight_time ? String(g.departure_flight_time) : null } }} balances={balances} partnerHasLogo={g.partner_code ? (partnerHasLogo.get(g.partner_code) ?? false) : false} defaultOpen={view === "day" && list.length <= 2} showMoney={showMoney} />;
 
   return (
     <>

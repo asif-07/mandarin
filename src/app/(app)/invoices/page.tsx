@@ -10,6 +10,8 @@ import { Pagination } from "@/components/shared/pagination";
 import { pageRange, parsePage } from "@/lib/pagination";
 import { ClearFilters, DateRangeParams, SearchParamInput, SelectParam } from "@/components/shared/url-filters";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { canSeeMoney } from "@/lib/roles";
 import { INVOICE_STATUSES, labelFor } from "@/lib/constants";
 import { formatMoney } from "@/lib/format";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
@@ -23,6 +25,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const page = parsePage(sp.page);
   const [from, to] = pageRange(page);
   const supabase = await createClient();
+  const current = await getCurrentProfile();
+  const showMoney = canSeeMoney(current?.profile);
 
   let query = supabase
     .from("invoices")
@@ -93,9 +97,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         description={count ? `Showing ${shownFrom}–${shownTo} of ${count} invoice${count === 1 ? "" : "s"}${hasFilters ? " (filtered)" : ""}` : "No invoices to show"}
         actions={
           <>
-            <Link href="/invoices/b2b" className={buttonVariants({ variant: "outline" })}>
-              <Building2 /> B2B invoices
-            </Link>
+            {showMoney && (
+              <Link href="/invoices/b2b" className={buttonVariants({ variant: "outline" })}>
+                <Building2 /> B2B invoices
+              </Link>
+            )}
             <Link href="/invoices/new" className={buttonVariants()}>
               <Plus /> New invoice
             </Link>
@@ -103,7 +109,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      {count ? (
+      {count && !showMoney ? (
+        <StatGrid cols={4} className="mb-5">
+          <StatCard label="Invoices" value={count} hint={hasFilters ? "matching the filters" : "all time"} tone="ink" />
+        </StatGrid>
+      ) : count ? (
         <StatGrid cols={4} className="mb-5">
           <StatCard label="Invoices" value={count} hint={hasFilters ? "matching the filters" : "all time"} tone="ink" />
           <StatCard label="Billed" value={billed.size ? money(billed) : "0"} hint="issued and paid" tone="ink" />
@@ -137,7 +147,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         />
       ) : (
         <>
-          <InvoiceTable rows={rows} />
+          <InvoiceTable rows={rows} showMoney={showMoney} />
           <Suspense>
             <Pagination page={page} total={count ?? 0} />
           </Suspense>
