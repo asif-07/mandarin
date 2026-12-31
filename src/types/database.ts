@@ -1706,6 +1706,7 @@ export type Database = {
           china_exit_at: string | null
           china_exit_confirmed_by: string | null
           completed_at: string | null
+          visa_route: string | null
         }
         Insert: {
           created_at?: string | null
@@ -1774,6 +1775,7 @@ export type Database = {
           china_exit_at?: string | null
           china_exit_confirmed_by?: string | null
           completed_at?: string | null
+          visa_route?: string | null
         }
         Update: {
           created_at?: string | null
@@ -1842,6 +1844,7 @@ export type Database = {
           china_exit_at?: string | null
           china_exit_confirmed_by?: string | null
           completed_at?: string | null
+          visa_route?: string | null
         }
         Relationships: [
           {

@@ -23,7 +23,7 @@ import { byVisaOrder } from "@/lib/visa/order";
 export type Client = SupabaseClient<Database>;
 
 const SELECT =
-  "id, group_ref, reference_prefix, partner_code, source, group_code, travel_date, travel_end_date, label, hotel_name, arrival_flight_no, departure_flight_no, entry_port, exit_port, group_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at), travellers(id, traveller_ref, full_name, given_name, surname, sex, date_of_birth, nationality, passport_number, passport_expiry, travel_start_date, travel_end_date, status, passport_ocr, visa_no, created_at, traveller_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at))";
+  "id, group_ref, reference_prefix, partner_code, source, group_code, travel_date, travel_end_date, label, visa_route, hotel_name, arrival_flight_no, departure_flight_no, entry_port, exit_port, group_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at), travellers(id, traveller_ref, full_name, given_name, surname, sex, date_of_birth, nationality, passport_number, passport_expiry, travel_start_date, travel_end_date, status, passport_ocr, visa_no, created_at, traveller_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at))";
 
 export type PackDoc = { id: string; doc_type: string; file_name: string; storage_path: string; mime_type: string };
 export type PackTraveller = {
@@ -48,7 +48,7 @@ export type PackTraveller = {
   datesMismatch: boolean;
 };
 export type PackData = {
-  group: { id: string; ref: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; label: string | null; /** "Shereef": the first applicant, used to name group files ("Shereef team"). */ teamName: string };
+  group: { id: string; ref: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; label: string | null; visa_route: string | null; /** "Shereef": the first applicant, used to name group files ("Shereef team"). */ teamName: string };
   travellers: PackTraveller[];
   groupDocs: PackDoc[];
 };
@@ -106,7 +106,7 @@ function toPackData(g: GroupRow): PackData {
       };
     });
   return {
-    group: { id: g.id, ref: g.group_ref ?? groupRef(g), travel_date: g.travel_date, travel_end_date: g.travel_end_date, hotel_name: g.hotel_name, arrival_flight_no: g.arrival_flight_no, departure_flight_no: g.departure_flight_no, label: g.label, teamName: travellers[0] ? cleanTitleName(travellers[0].given_name || travellers[0].full_name.split(" ")[0] || travellers[0].full_name).toUpperCase() : "GROUP" },
+    group: { id: g.id, ref: g.group_ref ?? groupRef(g), travel_date: g.travel_date, travel_end_date: g.travel_end_date, hotel_name: g.hotel_name, arrival_flight_no: g.arrival_flight_no, departure_flight_no: g.departure_flight_no, label: g.label, visa_route: g.visa_route, teamName: travellers[0] ? cleanTitleName(travellers[0].given_name || travellers[0].full_name.split(" ")[0] || travellers[0].full_name).toUpperCase() : "GROUP" },
     travellers,
     groupDocs: g.group_documents.filter((d) => !d.deleted_at).map((d) => ({ id: d.id, doc_type: d.doc_type, file_name: d.file_name, storage_path: d.storage_path, mime_type: d.mime_type })),
   };
@@ -123,9 +123,9 @@ export async function loadVisaPackGroup(supabase: Client, groupId: string, opts:
   return toPackData(g);
 }
 
-/** Own groups still to travel (or back within the last 30 days), each with its pack data, soonest first. */
-export async function listVisaPackGroups(supabase: Client, opts: { from: string } ): Promise<PackData[]> {
-  const { data } = await supabase.from("travel_groups").select(SELECT).eq("source", "internal").gte("travel_end_date", opts.from).order("travel_date").limit(120);
+/** Groups of the Shanghai Visa workspace, newest trip first. */
+export async function listVisaPackGroups(supabase: Client): Promise<PackData[]> {
+  const { data } = await supabase.from("travel_groups").select(SELECT).eq("visa_route", "shanghai").order("travel_date", { ascending: false }).limit(150);
   return (data ?? []).map((g) => toPackData(g as GroupRow));
 }
 

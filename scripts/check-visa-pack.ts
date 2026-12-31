@@ -19,7 +19,7 @@ async function main() {
   ok(listName("D'Souza-Pinto") === "DSOUZAPINTO", "list name drops apostrophes and hyphens");
 
   const data: PackData = {
-    group: { id: "g", ref: "MR144-NOV05-NOV10-G01", travel_date: "2026-11-05", travel_end_date: "2026-11-10", hotel_name: "Hyatt Regency", arrival_flight_no: "MU 592", departure_flight_no: null, label: null, teamName: "SANJAY" },
+    group: { id: "g", ref: "MR144-NOV05-NOV10-G01", travel_date: "2026-11-05", travel_end_date: "2026-11-10", hotel_name: "Hyatt Regency", arrival_flight_no: "MU 592", departure_flight_no: null, label: null, visa_route: "shanghai", teamName: "SANJAY" },
     groupDocs: [{ id: "i", doc_type: "itinerary", file_name: "it.pdf", storage_path: "x", mime_type: "application/pdf" }],
     travellers: [
       { n: 1, id: "a", traveller_ref: "TR-1", full_name: "Sanjay Kumar", given_name: "Sanjay", surname: "Kumar", sex: "M", date_of_birth: "1990-01-31", nationality: "Indian", passport_number: "Z1234567", passport_expiry: "2028-01-01", title: "1 Sanjay Kumar", mrzNumber: "Z1234567", passportName: "SANJAY KUMAR", datesMismatch: false, docs: [{ id: "p", doc_type: "passport", file_name: "p.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "ph", doc_type: "photo", file_name: "ph.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "t", doc_type: "flight_ticket", file_name: "t.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "h", doc_type: "hotel_booking", file_name: "h.pdf", storage_path: "x", mime_type: "application/pdf" }] },
