@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, Check, FolderArchive, Image as ImageIcon, Plane, FileText, Hotel, Map, X } from "lucide-react";
+import { AlertTriangle, Check, Image as ImageIcon, Plane, FileText, Hotel, Map, X } from "lucide-react";
+import { PackDownload } from "@/components/visa/pack-download";
 import { PageHeader } from "@/components/shell/page-header";
 import { Chip } from "@/components/shared/chip";
 import { buttonVariants } from "@/components/ui/button";
@@ -38,22 +39,14 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
         title={`Shanghai visa pack · ${data.group.ref}`}
         description={`${formatDateRange(data.group.travel_date, data.group.travel_end_date)} · ${data.travellers.length} applicant${data.travellers.length === 1 ? "" : "s"}${data.group.hotel_name ? ` · ${data.group.hotel_name}` : ""}. Same flight, dates, hotel and itinerary for everyone; files numbered in the order of the applicants list.`}
         actions={
-          <>
-            <Link href="/travel/groups" className={buttonVariants({ variant: "ghost" })}>
-              Groups
-            </Link>
-            {errors.length === 0 ? (
-              <a href={`/api/groups/${id}/visa-pack`} className={buttonVariants()}>
-                <FolderArchive /> Download visa pack (ZIP)
-              </a>
-            ) : (
-              <a href={`/api/groups/${id}/visa-pack?force=1`} className={buttonVariants({ variant: "outline" })} title="Downloads with the problems below unresolved; the visa team will send it back">
-                <FolderArchive /> Download anyway
-              </a>
-            )}
-          </>
+          <Link href="/travel/groups" className={buttonVariants({ variant: "ghost" })}>
+            Groups
+          </Link>
         }
       />
+      <div className="mb-6">
+        <PackDownload groupId={id} blocked={errors.length > 0} />
+      </div>
 
       {/* Verdict */}
       <div className={cn("mb-6 rounded-lg border p-4", errors.length ? "border-mr-red/40 bg-mr-red/5" : warns.length ? "border-mr-warning/40 bg-mr-warning/5" : "border-mr-success/40 bg-mr-success/5")}>
@@ -196,7 +189,7 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
             <FileText className="mr-1 inline size-3" />1 Passport / “1 Sanjay Kumar.pdf” … personal information page only (PDF, first page; back page never included)
           </li>
           <li>
-            <ImageIcon className="mr-1 inline size-3" />2 Photo / “1 Sanjay Kumar.jpg” … white background, 35×45 proportion, JPG 30–80 KB
+            <ImageIcon className="mr-1 inline size-3" />2 Photo / “1 Sanjay Kumar.jpg” … white background, 35×45 proportion, JPG 30–80 KB, the passport name in small faded text under the picture
           </li>
           <li>
             <Plane className="mr-1 inline size-3" />3 Air ticket / “1 Sanjay Kumar.pdf” … the group ticket copied per applicant, or each applicant&apos;s own
@@ -208,6 +201,7 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
             <Map className="mr-1 inline size-3" />5 Itinerary / the whole itinerary in China
           </li>
           <li>Visa applicants list.xlsx and README.txt with the order and any warnings</li>
+          <li>The single PDF holds the same content in the same order: list, then per applicant passport, photo, ticket, voucher; then group files and itinerary</li>
         </ul>
       </section>
     </>

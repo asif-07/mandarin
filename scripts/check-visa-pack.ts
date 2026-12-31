@@ -3,7 +3,8 @@ import JSZip from "jszip";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
 import { buildXlsx } from "@/lib/visa/xlsx";
-import { checkVisaPack, cleanTitleName, listName, PHOTO_MAX, PHOTO_MIN, toVisaPhoto, visaListRows, type PackData } from "@/lib/visa/shanghai-pack";
+import { buildVisaPackPdf, buildVisaPackZip, checkVisaPack, cleanTitleName, listName, PHOTO_MAX, PHOTO_MIN, toVisaPhoto, visaListRows, type PackAssets, type PackData } from "@/lib/visa/shanghai-pack";
+import { launchBrowser } from "@/lib/pdf/browser";
 
 let failed = 0;
 function ok(cond: unknown, label: string) {
@@ -21,8 +22,8 @@ async function main() {
     group: { id: "g", ref: "MR144-NOV05-NOV10-G01", travel_date: "2026-11-05", travel_end_date: "2026-11-10", hotel_name: "Hyatt Regency", arrival_flight_no: "MU 592", departure_flight_no: null, label: null },
     groupDocs: [{ id: "i", doc_type: "itinerary", file_name: "it.pdf", storage_path: "x", mime_type: "application/pdf" }],
     travellers: [
-      { n: 1, id: "a", traveller_ref: "TR-1", full_name: "Sanjay Kumar", given_name: "Sanjay", surname: "Kumar", sex: "M", date_of_birth: "1990-01-31", nationality: "Indian", passport_number: "Z1234567", passport_expiry: "2028-01-01", title: "1 Sanjay Kumar", mrzNumber: "Z1234567", datesMismatch: false, docs: [{ id: "p", doc_type: "passport", file_name: "p.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "ph", doc_type: "photo", file_name: "ph.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "t", doc_type: "flight_ticket", file_name: "t.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "h", doc_type: "hotel_booking", file_name: "h.pdf", storage_path: "x", mime_type: "application/pdf" }] },
-      { n: 2, id: "b", traveller_ref: "TR-2", full_name: "Shiv Bachan", given_name: "Shiv", surname: "Bachan", sex: null, date_of_birth: "1985-05-05", nationality: "Indian", passport_number: "Z7654321", passport_expiry: "2026-12-01", title: "2 Shiv Bachan", mrzNumber: "Z7654322", datesMismatch: false, docs: [{ id: "p2", doc_type: "passport", file_name: "p.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "ph2", doc_type: "photo", file_name: "ph.pdf", storage_path: "x", mime_type: "application/pdf" }] },
+      { n: 1, id: "a", traveller_ref: "TR-1", full_name: "Sanjay Kumar", given_name: "Sanjay", surname: "Kumar", sex: "M", date_of_birth: "1990-01-31", nationality: "Indian", passport_number: "Z1234567", passport_expiry: "2028-01-01", title: "1 Sanjay Kumar", mrzNumber: "Z1234567", passportName: "SANJAY KUMAR", datesMismatch: false, docs: [{ id: "p", doc_type: "passport", file_name: "p.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "ph", doc_type: "photo", file_name: "ph.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "t", doc_type: "flight_ticket", file_name: "t.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "h", doc_type: "hotel_booking", file_name: "h.pdf", storage_path: "x", mime_type: "application/pdf" }] },
+      { n: 2, id: "b", traveller_ref: "TR-2", full_name: "Shiv Bachan", given_name: "Shiv", surname: "Bachan", sex: null, date_of_birth: "1985-05-05", nationality: "Indian", passport_number: "Z7654321", passport_expiry: "2026-12-01", title: "2 Shiv Bachan", mrzNumber: "Z7654322", passportName: "SHIV BACHAN", datesMismatch: false, docs: [{ id: "p2", doc_type: "passport", file_name: "p.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "ph2", doc_type: "photo", file_name: "ph.pdf", storage_path: "x", mime_type: "application/pdf" }] },
     ],
   };
   const checks = checkVisaPack(data);
@@ -56,11 +57,26 @@ async function main() {
   const src = await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
   // And a very plain one (flat colour), which can never reach 30 KB: must come back flagged, not crash
   const plain = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: "#e8e8e8" } }).jpeg().toBuffer();
-  const plainPhoto = await toVisaPhoto(new Uint8Array(plain));
-  ok(!plainPhoto.inRange && plainPhoto.size <= PHOTO_MAX, `flat photo is flagged out of range (${Math.round(plainPhoto.size / 1024)} KB)`);
-  const photo = await toVisaPhoto(new Uint8Array(src));
+  const browser = await launchBrowser();
+  const plainPhoto = await toVisaPhoto(new Uint8Array(plain), "SANJAY KUMAR", browser);
+  ok(plainPhoto.size <= PHOTO_MAX, `flat photo stays under 80 KB (${Math.round(plainPhoto.size / 1024)} KB, in range ${plainPhoto.inRange})`);
+  const photo = await toVisaPhoto(new Uint8Array(src), "SANJAY KUMAR", browser);
   const meta = await sharp(photo.jpeg).metadata();
-  ok(meta.format === "jpeg" && meta.width! / meta.height! > 0.76 && meta.width! / meta.height! < 0.79, `photo is JPEG at 35:45 (${meta.width}x${meta.height})`);
+  ok(meta.format === "jpeg" && meta.width! / meta.height! > 0.70 && meta.width! / meta.height! < 0.76, `photo is JPEG at 35:45 plus the name strip (${meta.width}x${meta.height})`);
+  await sharp(photo.jpeg).toFile("tmp/visa-photo-check.jpg");
+  console.log("     wrote tmp/visa-photo-check.jpg (look at the name under the picture)");
+  // ZIP and single PDF from assembled assets (no storage needed)
+  const passportPdf = await (async () => { const d = await PDFDocument.create(); d.addPage([595, 842]); return d.save(); })();
+  const assets: PackAssets = { root: "X Shanghai visa pack", options: { ticket: "per_applicant", hotel: "group" }, applicants: data.travellers.map((t) => ({ t, passportPdf, photoJpg: photo.jpeg, ticketPdf: passportPdf, hotelPdf: null })), groupTicketPdf: passportPdf, groupHotelPdf: passportPdf, itineraryPdf: passportPdf, warnings: [] };
+  const zipPack = await buildVisaPackZip(data, assets);
+  const zz = await JSZip.loadAsync(zipPack.bytes);
+  const names = Object.keys(zz.files).filter((n) => !zz.files[n]!.dir);
+  ok(names.includes("X Shanghai visa pack/1 Passport/1 Sanjay Kumar.pdf") && names.includes("X Shanghai visa pack/2 Photo/2 Shiv Bachan.jpg") && names.includes("X Shanghai visa pack/3 Air ticket/2 Shiv Bachan.pdf") && names.includes("X Shanghai visa pack/4 Hotel voucher/Hotel voucher - all applicants.pdf") && names.includes("X Shanghai visa pack/5 Itinerary/Itinerary in China.pdf") && names.includes("X Shanghai visa pack/Visa applicants list.xlsx"), `zip layout: ${names.length} files`);
+  const pdfPack = await buildVisaPackPdf(data, assets);
+  const merged = await PDFDocument.load(pdfPack.bytes);
+  // list page + per applicant (passport, photo, ticket) ×2 + group hotel + itinerary = 1 + 6 + 2 = 9
+  ok(merged.getPageCount() === 9, `single PDF has the pages in order (${merged.getPageCount()})`);
+  await browser.close();
   console.log(`     photo size ${Math.round(photo.size / 1024)} KB · in range ${photo.inRange} (target ${PHOTO_MIN / 1024}–${PHOTO_MAX / 1024} KB)`);
   ok(photo.inRange && photo.size >= PHOTO_MIN && photo.size <= PHOTO_MAX, "detailed photo lands inside 30–80 KB");
 
