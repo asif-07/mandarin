@@ -20,11 +20,15 @@
 # production
 /build
 
+# pdf.js worker and decoders, copied from node_modules by scripts/copy-pdfjs.mjs
+/public/pdfjs/
+
 # misc
 .DS_Store
 *.pem
 
 # debug
+/build.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { registerDocument, registerGroupDocument } from "@/lib/actions/documents";
 import { addShanghaiApplicant, pinShanghaiGroup, removeShanghaiApplicant, updateShanghaiApplicant, updateShanghaiGroup, type ApplicantDetails } from "@/lib/actions/shanghai";
 import { moveVisaApplicant } from "@/lib/actions/visa-pack";
-import { canReadLocally, readPassportMrz } from "@/components/apply/passport-ocr";
+import { canReadLocally, fetchStoredImage, readPassportMrz } from "@/components/apply/passport-ocr";
 import { nationalityLabel, type MrzResult } from "@/lib/apply/mrz";
 import { checkUploadFile } from "@/lib/validation/travel";
 import { BUCKETS } from "@/lib/constants";
@@ -48,7 +48,16 @@ function fromMrz(m: MrzResult): ApplicantDetails {
   return { given_name: m.given_names, surname: m.surname, sex: m.sex ?? "", date_of_birth: m.date_of_birth ?? "", nationality: m.nationality ? nationalityLabel(m.nationality) : "", passport_number: m.passport_number, passport_expiry: m.expiry ?? "" };
 }
 const BLANK: ApplicantDetails = { given_name: "", surname: "", sex: "", date_of_birth: "", nationality: "", passport_number: "", passport_expiry: "" };
-const nameFromFile = (n: string) => n.replace(/\.[^.]+$/, "").replace(/passport|ppt|scan|copy|img|image|\d+/gi, " ").replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim() || "Applicant";
+/** A name to start from when the scan could not be read. Machine file names (ids, hashes) give nothing useful. */
+const nameFromFile = (n: string) => {
+  const stem = n.replace(/\.[^.]+$/, "");
+  if (/[0-9a-f]{8}-[0-9a-f]{4}-|[0-9a-f]{16,}/i.test(stem)) return "Applicant";
+  const words = stem.replace(/passport|ppt|scan|copy|img|image|whatsapp|document|\d+/gi, " ").replace(/[_\-.()]+/g, " ").replace(/\s+/g, " ").trim();
+  return /[a-z]{3,}/i.test(words) ? words : "Applicant";
+};
+const KEY_FIELDS = ["surname", "passport_number", "date_of_birth", "passport_expiry", "sex"] as const;
+/** A row whose passport is on file but whose details are still missing: worth reading the scan. */
+const canFillFromScan = (a: WsApplicant) => KEY_FIELDS.some((k) => !a[k]) && !!a.docs.find((d) => d.type === "passport")?.url;
 
 /** The whole group on one screen: trip bar, applicant manifest with document slots, group files, checks and the download. */
 export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: { group: WsGroup; applicants: WsApplicant[]; groupDocs: WsDoc[]; groupIssues: WsIssue[]; sheet: string[][] }) {
@@ -56,6 +65,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [queue, setQueue] = useState<{ name: string; state: "wait" | "work" | "done" | "fail"; note: string }[]>([]);
   const [running, setRunning] = useState(false);
+  const [reading, setReading] = useState(false);
   const [over, setOver] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState({ given: "", surname: "" });
@@ -67,6 +77,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
   const title = group.label || (applicants.length ? `${group.teamName} team` : "New group");
   const mark = (key: string, on: boolean) => setBusy((b) => ({ ...b, [key]: on }));
   const refresh = () => startTransition(() => router.refresh());
+  const unread = applicants.filter(canFillFromScan);
 
   async function uploadFor(a: WsApplicant, type: string, file: File) {
     const key = `${a.id}:${type}`;
@@ -90,6 +101,43 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
     } finally {
       mark(key, false);
     }
+  }
+
+  /** Read the passport already on file and fill the row from it. What the passport says wins over what is in the row. */
+  async function fillFromScan(a: WsApplicant): Promise<"filled" | "check" | "unread" | "failed"> {
+    const doc = a.docs.find((d) => d.type === "passport");
+    if (!doc?.url) return "unread";
+    const m = await readPassportMrz(await fetchStoredImage(doc.url));
+    if (!m) return "unread";
+    const read = fromMrz(m);
+    const merged = Object.fromEntries((Object.keys(BLANK) as (keyof ApplicantDetails)[]).map((k) => [k, read[k] || a[k]])) as ApplicantDetails;
+    const upd = await updateShanghaiApplicant(group.id, a.id, merged, { ...m, read_at: new Date().toISOString() });
+    if (!upd.ok) throw new Error(upd.error);
+    return m.valid ? "filled" : "check";
+  }
+
+  async function readRows(rows: WsApplicant[]) {
+    if (!rows.length || reading) return;
+    setReading(true);
+    const tally = { filled: 0, check: 0, unread: 0, failed: 0 };
+    let lastError = "";
+    for (const a of rows) {
+      mark(`${a.id}:read`, true);
+      try {
+        tally[await fillFromScan(a)]++;
+      } catch (e) {
+        tally.failed++;
+        lastError = e instanceof Error ? e.message : "unknown error";
+      } finally {
+        mark(`${a.id}:read`, false);
+      }
+    }
+    setReading(false);
+    refresh();
+    const done = tally.filled + tally.check;
+    if (done) toast.success(`${done} passport${done === 1 ? "" : "s"} read and filled in${tally.check ? `. Check ${tally.check === done ? "the details" : `${tally.check} of them`}: the scan was not fully clear` : ""}`);
+    if (tally.unread) toast.message(`${tally.unread} passport${tally.unread === 1 ? "" : "s"} could not be read: the two lines of letters and “<<<” at the bottom of the photo page were not found. Type the details, or replace the scan with a clearer one.`);
+    if (tally.failed) toast.error(`Reading failed for ${tally.failed}: ${lastError}`);
   }
 
   async function uploadGroup(type: string, file: File) {
@@ -118,7 +166,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
       try {
         if (!checkUploadFile(f).ok) throw new Error("Only PDF, JPG, PNG or HEIC up to 15 MB");
         setQ(i, { state: "work", note: "Reading the passport" });
-        const m = canReadLocally(f) ? await readPassportMrz(f).catch(() => null) : null;
+        const m = canReadLocally(f) ? await readPassportMrz(f, (label) => setQ(i, { note: label })).catch(() => null) : null;
         let id = m?.passport_number ? known.get(m.passport_number) : undefined;
         if (!id) {
           setQ(i, { note: "Adding the applicant" });
@@ -130,7 +178,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
         setQ(i, { note: "Saving the scan" });
         const reg = await registerDocument(id, await putFile(id, "passport", f));
         if (!reg.ok) throw new Error(reg.error);
-        setQ(i, { state: "done", note: m ? `${m.surname} ${m.given_names}${m.valid ? "" : " · check the details"}` : "Added · type the details" });
+        setQ(i, { state: "done", note: m ? `${m.surname} ${m.given_names}${m.valid ? "" : " · check the details"}` : "Added · could not be read, type the details" });
       } catch (e) {
         setQ(i, { state: "fail", note: e instanceof Error ? e.message : "Failed" });
       }
@@ -190,7 +238,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
               <span className="sv-drop-icon">{running ? <Loader2 className="sv-spin" /> : <ScanLine />}</span>
               <span className="min-w-0">
                 <span className="block text-[15px] font-bold">{running ? "Reading passports…" : "Drop passports here to add applicants"}</span>
-                <span className="block text-sm text-[var(--sv-ink-2)]">Each passport becomes the next number. Name, passport number, dates and sex are read from the scan. The first read loads the reader once.</span>
+                <span className="block text-sm text-[var(--sv-ink-2)]">Each passport becomes the next number. Name, passport number, dates and sex are read from the scan, photo or PDF. The first read loads the reader once.</span>
               </span>
             </label>
             {queue.length > 0 && (
@@ -213,6 +261,11 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
                 <h2 className="sv-h2">Applicants</h2>
                 <span className="sv-meta">{applicants.length} · numbers are fixed, use the arrows to change them</span>
               </div>
+              {unread.length > 0 && (
+                <button type="button" className="sv-btn sv-btn--sm sv-btn--ink" disabled={reading || running} onClick={() => void readRows(unread)}>
+                  {reading ? <Loader2 className="sv-spin" /> : <ScanLine />} {reading ? "Reading…" : `Read ${unread.length} passport${unread.length === 1 ? "" : "s"}`}
+                </button>
+              )}
             </div>
             {applicants.length === 0 ? (
               <p className="px-[18px] py-10 text-center text-sm text-[var(--sv-mute)]">No applicants yet. Drop the passports above, or add one by name below.</p>
@@ -252,6 +305,11 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
                             </li>
                           ))}
                         </ul>
+                      )}
+                      {canFillFromScan(a) && (
+                        <button type="button" className="sv-btn sv-btn--sm mt-2" disabled={reading || running} onClick={() => void readRows([a])}>
+                          {busy[`${a.id}:read`] ? <Loader2 className="sv-spin" /> : <ScanLine />} {busy[`${a.id}:read`] ? "Reading the passport…" : "Fill from the passport"}
+                        </button>
                       )}
                     </div>
                     <div className="sv-tiles">
