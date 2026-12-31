@@ -12,8 +12,8 @@ export default async function LoginPage({
   const { next } = await searchParams;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-mr-surface px-4">
-      <div className="w-full max-w-sm rounded-lg border border-mr-line bg-white p-8">
+    <main className="app-canvas flex min-h-screen items-center justify-center px-4">
+      <div className="w-full max-w-sm rounded-[14px] border border-mr-line bg-white p-8 shadow-card">
         <Image
           src="/logo.png"
           alt="Mandarin Roots"
@@ -22,8 +22,9 @@ export default async function LoginPage({
           priority
           className="mb-8 h-10 w-auto"
         />
-        <h1 className="text-xl">Sign in</h1>
-        <p className="mt-1 text-sm text-mr-body">Operations platform for the Mandarin Roots team.</p>
+        <p className="micro-label">Operations platform</p>
+        <h1 className="mt-1 text-[30px] font-extrabold leading-none tracking-[-0.03em]">Sign in</h1>
+        <p className="mt-2 text-sm text-mr-body">For the Mandarin Roots team.</p>
         <div className="mt-6">
           <LoginForm next={next} />
         </div>

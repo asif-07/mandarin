@@ -17,7 +17,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const hideMoney = !canSeeMoney(profile);
 
   return (
-    <div className="flex min-h-screen bg-white">
+    <div className="app-canvas flex min-h-screen">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[240px] flex-col border-r border-mr-line bg-white md:flex">
         <div className="flex h-16 items-center px-6">
@@ -47,7 +47,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col md:pl-[240px]">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-mr-line bg-white/95 px-4 backdrop-blur md:h-12 md:px-8">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-mr-line bg-white/85 px-4 backdrop-blur md:h-12 md:px-8">
           <Button
             variant="ghost"
             size="icon"

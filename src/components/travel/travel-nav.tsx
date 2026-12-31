@@ -18,7 +18,7 @@ export function TravelNav() {
           const active = child?.href === t.href;
           return (
             <li key={t.href}>
-              <Link href={t.href} aria-current={active ? "page" : undefined} className={cn("-mb-px inline-flex h-10 items-center whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors", active ? "border-mr-red text-mr-ink" : "border-transparent text-mr-body hover:text-mr-ink")}>
+              <Link href={t.href} aria-current={active ? "page" : undefined} className={cn("-mb-px inline-flex h-10 items-center whitespace-nowrap border-b-2 px-3 text-sm font-semibold transition-colors", active ? "border-mr-red text-mr-ink" : "border-transparent text-mr-body hover:text-mr-ink")}>
                 {t.label}
               </Link>
             </li>

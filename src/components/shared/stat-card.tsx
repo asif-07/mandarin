@@ -27,18 +27,18 @@ const VALUE: Record<StatTone, string> = {
 export function StatCard({ label, value, hint, tone = "ink", href, icon, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: StatTone; href?: string; icon?: ReactNode; className?: string }) {
   const body = (
     <>
-      <span className={cn("absolute inset-y-3 left-0 w-1 rounded-r", ACCENT[tone])} aria-hidden />
+      <span className={cn("absolute inset-y-0 left-0 w-1", ACCENT[tone])} aria-hidden />
       <div className="flex items-start justify-between gap-2">
         <p className="micro-label truncate">{label}</p>
         {icon && <span className="text-mr-muted [&>svg]:size-4">{icon}</span>}
       </div>
-      <p className={cn("tnum mt-1.5 truncate font-heading text-2xl font-semibold leading-none sm:text-[26px]", VALUE[tone])}>{value}</p>
+      <p className={cn("tnum mt-2 truncate font-heading text-2xl font-extrabold leading-none tracking-[-0.03em] sm:text-[28px]", VALUE[tone])}>{value}</p>
       {hint && <p className="mt-1.5 truncate text-xs text-mr-muted">{hint}</p>}
     </>
   );
-  const base = cn("relative block min-w-0 rounded-lg border border-mr-line bg-white py-3 pl-4 pr-3", className);
+  const base = cn("relative block min-w-0 overflow-hidden rounded-xl border border-mr-line bg-white py-3.5 pl-4 pr-3 shadow-card", className);
   return href ? (
-    <Link href={href} className={cn(base, "transition-colors hover:border-mr-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mr-ink")}>
+    <Link href={href} className={cn(base, "transition-[border-color,transform] hover:-translate-y-px hover:border-mr-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mr-ink")}>
       {body}
     </Link>
   ) : (

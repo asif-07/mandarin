@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /** Frame for the external portals (B2B partner, China Visa Team): neutral China Travel Support branding, no CRM shell. */
 export function PortalShell({ title, subtitle, nav, user, signOutUrl, homeHref, children, wide = false }: { title: string; subtitle: string; nav?: { href: string; label: string; badge?: number }[]; user?: string | null; signOutUrl?: string; homeHref: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-dvh bg-mr-surface text-mr-ink">
+    <div className="app-canvas min-h-dvh text-mr-ink">
       <header className="border-b border-mr-line bg-white">
         <div className={cn("mx-auto flex items-center justify-between gap-3 px-4 py-3", wide ? "max-w-6xl" : "max-w-3xl")}>
           <Link href={homeHref} className="min-w-0">

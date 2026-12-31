@@ -39,9 +39,9 @@ export function SidebarNav({ onNavigate, admin = false, hideMoney = false }: { o
               onClick={onNavigate}
               aria-current={active && !children.length ? "page" : undefined}
               className={cn(
-                "flex h-9 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors",
+                "flex h-9 items-center gap-3 rounded-[10px] px-3 text-sm font-semibold transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mr-ink",
-                active ? "bg-mr-surface text-mr-red" : "text-mr-body hover:bg-mr-surface hover:text-mr-ink",
+                active ? "bg-mr-ink text-white shadow-card" : "text-mr-body hover:bg-mr-surface hover:text-mr-ink",
               )}
             >
               <Icon className="size-4" strokeWidth={active ? 2.25 : 2} />
@@ -53,7 +53,7 @@ export function SidebarNav({ onNavigate, admin = false, hideMoney = false }: { o
                   const on = current.child?.href === c.href;
                   return (
                     <li key={c.href}>
-                      <Link href={c.href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={cn("flex h-8 items-center rounded-md px-2.5 text-[13px] transition-colors", on ? "bg-mr-surface font-medium text-mr-ink" : "text-mr-body hover:text-mr-ink")}>
+                      <Link href={c.href} onClick={onNavigate} aria-current={on ? "page" : undefined} className={cn("flex h-8 items-center rounded-md px-2.5 text-[13px] transition-colors", on ? "bg-mr-surface font-semibold text-mr-ink shadow-[inset_2px_0_0_var(--mr-red)]" : "text-mr-body hover:text-mr-ink")}>
                         {c.label}
                       </Link>
                     </li>

@@ -7,19 +7,22 @@
 /* Mandarin Roots brand tokens                                         */
 /* ------------------------------------------------------------------ */
 :root {
-  --mr-red: #e8192c;
-  --mr-red-hover: #c9101f;
-  --mr-ink: #1a1a1a;
-  --mr-body: #5c5c5c;
-  --mr-muted: #9a9a9a;
-  --mr-line: #e2e2e2;
-  --mr-surface: #f7f7f7;
+  /* Platform look (started in the Shanghai Visa workspace): cool paper canvas,
+     navy ink, one red for the primary action. */
+  --mr-red: #dc2626;
+  --mr-red-hover: #b1121f;
+  --mr-ink: #0b1c30;
+  --mr-body: #3b4a5e;
+  --mr-muted: #5f6e82;
+  --mr-line: #d9e0ea;
+  --mr-surface: #eef2f7;
+  --mr-canvas: #f3f5f9;
   --mr-bg: #ffffff;
-  --mr-success: #128a5a;
-  --mr-warning: #b87503;
+  --mr-success: #0b6e4c;
+  --mr-warning: #8a5200;
 
   /* shadcn/ui semantic tokens mapped onto the brand (light theme only) */
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --background: var(--mr-bg);
   --foreground: var(--mr-ink);
   --card: var(--mr-bg);
@@ -55,8 +58,10 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk Variable", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Hanken Grotesk Variable", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --shadow-card: 0 1px 0 rgb(11 28 48 / 0.03), 0 8px 24px -18px rgb(11 28 48 / 0.25);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -99,6 +104,7 @@
   --color-mr-muted: var(--mr-muted);
   --color-mr-line: var(--mr-line);
   --color-mr-surface: var(--mr-surface);
+  --color-mr-canvas: var(--mr-canvas);
   --color-mr-bg: var(--mr-bg);
   --color-mr-success: var(--mr-success);
   --color-mr-warning: var(--mr-warning);
@@ -124,14 +130,30 @@
   h2,
   h3,
   h4 {
-    @apply font-heading font-semibold tracking-tight text-mr-ink;
+    @apply font-heading font-bold text-mr-ink;
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: var(--mr-ink);
+    color: #fff;
+  }
+  /* The working canvas behind every signed-in page: dotted paper. */
+  .app-canvas {
+    background-color: var(--mr-canvas);
+    background-image: radial-gradient(circle at 1px 1px, rgb(11 28 48 / 0.06) 1px, transparent 0);
+    background-size: 22px 22px;
+  }
+  /* Bordered boxes that never set a fill sit on the canvas as white cards. */
+  .app-canvas :where(.rounded-lg, .rounded-xl, .rounded-md):where(.border):not(.border-dashed):not([class*="bg-"]) {
+    background-color: #fff;
   }
 }
 
 @utility micro-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--mr-muted);
   line-height: 1.2;

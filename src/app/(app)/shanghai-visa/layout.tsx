@@ -1,5 +1,3 @@
-import "@fontsource-variable/hanken-grotesk";
-import "@fontsource-variable/jetbrains-mono";
 import "./sv.css";
 
 /** The Shanghai Visa workspace has its own look: a full-bleed canvas inside the app shell. */

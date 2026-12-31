@@ -6,7 +6,7 @@
    Creating an optimized production build ...
 <w> [webpack.cache.PackFileCacheStrategy] Serializing big strings (108kiB) impacts deserialization performance (consider using Buffer instead and decode when needed)
 <w> [webpack.cache.PackFileCacheStrategy] Serializing big strings (259kiB) impacts deserialization performance (consider using Buffer instead and decode when needed)
- ✓ Compiled successfully in 15.2s
+ ✓ Compiled successfully in 29.3s
    Linting and checking validity of types ...
 
 ./src/app/api/partner/groups/[id]/file/route.ts
@@ -37,13 +37,13 @@ Route (app)                                        Size  First Load JS
 ┌ ƒ /                                           5.64 kB         372 kB
 ├ ○ /_not-found                                    1 kB         103 kB
 ├ ƒ /accounts                                   1.18 kB         223 kB
-├ ƒ /accounts/deals                             4.66 kB         221 kB
+├ ƒ /accounts/deals                             4.73 kB         222 kB
 ├ ƒ /accounts/deals/[id]                        1.51 kB         227 kB
-├ ƒ /accounts/expenses                          3.96 kB         258 kB
-├ ƒ /accounts/ledgers                            6.6 kB         209 kB
-├ ƒ /accounts/parties                           6.75 kB         212 kB
-├ ƒ /accounts/parties/[id]                      5.64 kB         231 kB
-├ ƒ /accounts/receipts                          3.83 kB         255 kB
+├ ƒ /accounts/expenses                          4.03 kB         259 kB
+├ ƒ /accounts/ledgers                           6.62 kB         209 kB
+├ ƒ /accounts/parties                           6.82 kB         212 kB
+├ ƒ /accounts/parties/[id]                      5.65 kB         232 kB
+├ ƒ /accounts/receipts                           3.9 kB         255 kB
 ├ ƒ /accounts/receivables                       3.19 kB         218 kB
 ├ ƒ /accounts/reports                             151 B         188 kB
 ├ ƒ /api/accounts/export                          248 B         103 kB
@@ -87,50 +87,50 @@ Route (app)                                        Size  First Load JS
 ├ ƒ /apply                                      2.99 kB         169 kB
 ├ ƒ /apply/p/[token]                              157 B         195 kB
 ├ ƒ /apply/t/[token]                              157 B         195 kB
-├ ƒ /arrivals                                   6.18 kB         154 kB
-├ ƒ /arrivals/t/[token]                         3.47 kB         118 kB
-├ ƒ /invoices                                   3.72 kB         262 kB
+├ ƒ /arrivals                                   6.23 kB         154 kB
+├ ƒ /arrivals/t/[token]                         3.53 kB         118 kB
+├ ƒ /invoices                                   3.79 kB         263 kB
 ├ ƒ /invoices/[id]                               1.7 kB         257 kB
 ├ ƒ /invoices/[id]/edit                           168 B         271 kB
-├ ƒ /invoices/b2b                               4.51 kB         244 kB
+├ ƒ /invoices/b2b                               4.52 kB         244 kB
 ├ ƒ /invoices/new                                 169 B         271 kB
-├ ƒ /leads                                         8 kB         274 kB
-├ ƒ /leads/[id]                                 5.44 kB         293 kB
-├ ƒ /leads/followups                            4.48 kB         143 kB
-├ ƒ /leads/import                               12.4 kB         275 kB
-├ ƒ /leads/new                                    213 B         275 kB
-├ ƒ /login                                      5.36 kB         242 kB
-├ ƒ /partner                                    2.54 kB         200 kB
-├ ƒ /partner/groups/[id]                        1.72 kB         245 kB
+├ ƒ /leads                                      8.07 kB         274 kB
+├ ƒ /leads/[id]                                 5.45 kB         293 kB
+├ ƒ /leads/followups                            4.54 kB         143 kB
+├ ƒ /leads/import                               12.5 kB         275 kB
+├ ƒ /leads/new                                    211 B         275 kB
+├ ƒ /login                                      5.42 kB         242 kB
+├ ƒ /partner                                    2.55 kB         200 kB
+├ ƒ /partner/groups/[id]                        1.73 kB         245 kB
 ├ ƒ /partner/groups/new                         1.93 kB         188 kB
-├ ƒ /partner/groups/upload                      7.09 kB         136 kB
-├ ƒ /scan                                       7.23 kB         118 kB
-├ ƒ /scan/v/[token]                             5.57 kB         135 kB
+├ ƒ /partner/groups/upload                      7.14 kB         136 kB
+├ ƒ /scan                                       7.27 kB         118 kB
+├ ƒ /scan/v/[token]                             5.61 kB         135 kB
 ├ ƒ /settings                                   2.22 kB         187 kB
 ├ ƒ /settings/guides                              195 B         145 kB
-├ ƒ /settings/partner-portal                    8.28 kB         159 kB
-├ ƒ /settings/scanner-partners                  9.26 kB         160 kB
-├ ƒ /settings/services                          8.96 kB         183 kB
-├ ƒ /settings/visa-team                         10.4 kB         182 kB
+├ ƒ /settings/partner-portal                    8.36 kB         159 kB
+├ ƒ /settings/scanner-partners                  9.34 kB         160 kB
+├ ƒ /settings/services                          9.03 kB         183 kB
+├ ƒ /settings/visa-team                         10.5 kB         182 kB
 ├ ƒ /shanghai-visa                              2.13 kB         117 kB
 ├ ƒ /shanghai-visa/[id]                         13.8 kB         267 kB
-├ ƒ /travel                                     3.51 kB         414 kB
+├ ƒ /travel                                     3.51 kB         415 kB
 ├ ƒ /travel/applications                          248 B         103 kB
-├ ƒ /travel/arrivals                            8.83 kB         178 kB
+├ ƒ /travel/arrivals                            8.89 kB         178 kB
 ├ ƒ /travel/b2b                                 10.3 kB         421 kB
 ├ ƒ /travel/calendar                              151 B         188 kB
 ├ ƒ /travel/groups                              1.76 kB         216 kB
 ├ ƒ /travel/groups/[id]/visa-pack                 248 B         103 kB
-├ ƒ /travel/movements                           7.13 kB         200 kB
-├ ƒ /travel/packages                             7.5 kB         238 kB
+├ ƒ /travel/movements                           7.14 kB         200 kB
+├ ƒ /travel/packages                            7.62 kB         238 kB
 ├ ƒ /travel/transfers                           4.99 kB         200 kB
-├ ƒ /travel/travellers                          6.45 kB         258 kB
+├ ƒ /travel/travellers                          6.53 kB         258 kB
 ├ ƒ /travel/travellers/[id]                     13.2 kB         373 kB
 ├ ƒ /travel/travellers/new                      2.22 kB         285 kB
-├ ƒ /travel/workflow                            8.48 kB         226 kB
-├ ƒ /visa                                       5.83 kB         245 kB
+├ ƒ /travel/workflow                            8.56 kB         226 kB
+├ ƒ /visa                                       5.82 kB         245 kB
 ├ ƒ /visa-team                                  2.25 kB         120 kB
-├ ƒ /visa-team/groups/[id]                      7.49 kB         179 kB
+├ ƒ /visa-team/groups/[id]                      7.52 kB         179 kB
 └ ƒ /visa-team/guides                             551 B         145 kB
 + First Load JS shared by all                    102 kB
   ├ chunks/1255-80f7851bae6c79df.js             46.1 kB
