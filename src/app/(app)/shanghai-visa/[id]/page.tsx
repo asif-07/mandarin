@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, Check, Image as ImageIcon, Plane, FileText, Hotel, Map, X } from "lucide-react";
-import { PackDownload } from "@/components/visa/pack-download";
+import { PackDownload, ReorderButtons } from "@/components/visa/pack-download";
 import { PageHeader } from "@/components/shell/page-header";
 import { Chip } from "@/components/shared/chip";
 import { buttonVariants } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function VisaPackPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const data = await loadVisaPackGroup(supabase, id);
+  const data = await loadVisaPackGroup(supabase, id, { persist: true });
   if (!data) notFound();
   const checks = checkVisaPack(data);
   const errors = checks.filter((c) => c.level === "error");
@@ -96,7 +96,7 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
         <table className="w-full text-sm">
           <thead className="bg-mr-surface text-left text-[11px] uppercase tracking-wider text-mr-muted">
             <tr>
-              <th className="px-3 py-2">File title</th>
+              <th className="px-3 py-2">No. and file title (arrows change the number)</th>
               <th className="px-3 py-2">Passport</th>
               <th className="px-3 py-2">Photo</th>
               <th className="px-3 py-2">Ticket</th>
@@ -117,6 +117,7 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
                       {t.title}
                     </Link>
                     <p className="font-mono text-[11px] text-mr-muted">{t.traveller_ref}</p>
+                    <ReorderButtons groupId={id} travellerId={t.id} first={t.n === 1} last={t.n === data.travellers.length} />
                   </td>
                   <td className="px-3 py-2">
                     <Cell ok={!!passport} label={passport ? (passport.mime_type === "application/pdf" ? "PDF, page 1" : "image → PDF") : "missing"} />
@@ -191,19 +192,19 @@ export default async function VisaPackPage({ params }: { params: Promise<{ id: s
         <p className="mb-1 font-medium text-mr-ink">What the ZIP contains</p>
         <ul className="list-inside list-disc space-y-0.5">
           <li>
-            <FileText className="mr-1 inline size-3" />1 Passport / “1 Sanjay Kumar.pdf” … personal information page only (PDF, first page; back page never included)
+            <FileText className="mr-1 inline size-3" />1 ppt / “1 PATEL TARUN.pdf” … personal information page only (PDF, first page; back page never included)
           </li>
           <li>
-            <ImageIcon className="mr-1 inline size-3" />2 Photo / “1 Sanjay Kumar.jpg” … white background, 35×45 proportion, JPG 30–80 KB, the passport name in small faded text under the picture
+            <ImageIcon className="mr-1 inline size-3" />2 photo / “1 PATEL TARUN.jpg” … white background, 35×45 proportion, JPG 30–80 KB, the passport name in small faded text under the picture
           </li>
           <li>
-            <Plane className="mr-1 inline size-3" />3 Air ticket / “1 Sanjay Kumar.pdf” … the group ticket copied per applicant, or each applicant&apos;s own
+            <Plane className="mr-1 inline size-3" />3 TKT / “1 PATEL TARUN_Airticket.pdf” … each applicant&apos;s own ticket with their number; a group ticket once, named “{data.group.teamName} TEAM”
           </li>
           <li>
-            <Hotel className="mr-1 inline size-3" />4 Hotel voucher / the voucher with all names, plus any per-applicant vouchers
+            <Hotel className="mr-1 inline size-3" />4 hotel / each applicant&apos;s own booking with their number; a group voucher once, named “{data.group.teamName} TEAM”
           </li>
           <li>
-            <Map className="mr-1 inline size-3" />5 Itinerary / the whole itinerary in China
+            <Map className="mr-1 inline size-3" />5 itinerary / the whole itinerary in China
           </li>
           <li>Visa applicants list.xlsx and README.txt with the order and any warnings</li>
           <li>The single PDF holds the same content in the same order: list, then per applicant passport, photo, ticket, voucher; then group files and itinerary</li>

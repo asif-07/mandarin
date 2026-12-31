@@ -19,7 +19,7 @@ async function main() {
   ok(listName("D'Souza-Pinto") === "DSOUZAPINTO", "list name drops apostrophes and hyphens");
 
   const data: PackData = {
-    group: { id: "g", ref: "MR144-NOV05-NOV10-G01", travel_date: "2026-11-05", travel_end_date: "2026-11-10", hotel_name: "Hyatt Regency", arrival_flight_no: "MU 592", departure_flight_no: null, label: null },
+    group: { id: "g", ref: "MR144-NOV05-NOV10-G01", travel_date: "2026-11-05", travel_end_date: "2026-11-10", hotel_name: "Hyatt Regency", arrival_flight_no: "MU 592", departure_flight_no: null, label: null, teamName: "SANJAY" },
     groupDocs: [{ id: "i", doc_type: "itinerary", file_name: "it.pdf", storage_path: "x", mime_type: "application/pdf" }],
     travellers: [
       { n: 1, id: "a", traveller_ref: "TR-1", full_name: "Sanjay Kumar", given_name: "Sanjay", surname: "Kumar", sex: "M", date_of_birth: "1990-01-31", nationality: "Indian", passport_number: "Z1234567", passport_expiry: "2028-01-01", title: "1 Sanjay Kumar", mrzNumber: "Z1234567", passportName: "SANJAY KUMAR", datesMismatch: false, docs: [{ id: "p", doc_type: "passport", file_name: "p.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "ph", doc_type: "photo", file_name: "ph.jpg", storage_path: "x", mime_type: "image/jpeg" }, { id: "t", doc_type: "flight_ticket", file_name: "t.pdf", storage_path: "x", mime_type: "application/pdf" }, { id: "h", doc_type: "hotel_booking", file_name: "h.pdf", storage_path: "x", mime_type: "application/pdf" }] },
@@ -67,15 +67,18 @@ async function main() {
   console.log("     wrote tmp/visa-photo-check.jpg (look at the name under the picture)");
   // ZIP and single PDF from assembled assets (no storage needed)
   const passportPdf = await (async () => { const d = await PDFDocument.create(); d.addPage([595, 842]); return d.save(); })();
-  const assets: PackAssets = { root: "X Shanghai visa pack", options: { ticket: "per_applicant", hotel: "group" }, applicants: data.travellers.map((t) => ({ t, passportPdf, photoJpg: photo.jpeg, ticketPdf: passportPdf, hotelPdf: null })), groupTicketPdf: passportPdf, groupHotelPdf: passportPdf, itineraryPdf: passportPdf, warnings: [] };
+  const assets: PackAssets = { root: "X Shanghai visa pack", applicants: data.travellers.map((t) => ({ t, passportPdf, photoJpg: photo.jpeg, ticketPdf: passportPdf, hotelPdf: null })), groupTicketPdf: passportPdf, groupHotelPdf: passportPdf, itineraryPdf: passportPdf, warnings: [] };
   const zipPack = await buildVisaPackZip(data, assets);
   const zz = await JSZip.loadAsync(zipPack.bytes);
   const names = Object.keys(zz.files).filter((n) => !zz.files[n]!.dir);
-  ok(names.includes("X Shanghai visa pack/1 Passport/1 Sanjay Kumar.pdf") && names.includes("X Shanghai visa pack/2 Photo/2 Shiv Bachan.jpg") && names.includes("X Shanghai visa pack/3 Air ticket/2 Shiv Bachan.pdf") && names.includes("X Shanghai visa pack/4 Hotel voucher/Hotel voucher - all applicants.pdf") && names.includes("X Shanghai visa pack/5 Itinerary/Itinerary in China.pdf") && names.includes("X Shanghai visa pack/Visa applicants list.xlsx"), `zip layout: ${names.length} files`);
+  ok(["1 ppt/1 Sanjay Kumar.pdf", "2 photo/2 Shiv Bachan.jpg", "3 TKT/2 Shiv Bachan_Airticket.pdf", "3 TKT/SANJAY TEAM_Airticket.pdf", "4 hotel/SANJAY TEAM_Hotel.pdf", "5 itinerary/SANJAY TEAM_Itinerary.pdf", "Visa applicants list.xlsx"].every((n) => names.includes(`X Shanghai visa pack/${n}`)), `zip layout: ${names.length} files`);
   const pdfPack = await buildVisaPackPdf(data, assets);
   const merged = await PDFDocument.load(pdfPack.bytes);
   // list page + per applicant (passport, photo, ticket) ×2 + group hotel + itinerary = 1 + 6 + 2 = 9
-  ok(merged.getPageCount() === 9, `single PDF has the pages in order (${merged.getPageCount()})`);
+  ok(merged.getPageCount() === 10, `single PDF has the pages in order (${merged.getPageCount()})`);
+  const { byVisaOrder } = await import("@/lib/visa/order");
+  const order = [{ id: "m", visa_no: null, created_at: "2026-01-02", n: "Muhammed" }, { id: "s", visa_no: null, created_at: "2026-01-01", n: "Shereef" }, { id: "a", visa_no: 1, created_at: "2026-01-09", n: "Aadil" }].sort(byVisaOrder).map((x) => x.n).join(",");
+  ok(order === "Aadil,Shereef,Muhammed", `order is by fixed number, then by when added, never alphabetical (${order})`);
   await browser.close();
   console.log(`     photo size ${Math.round(photo.size / 1024)} KB · in range ${photo.inRange} (target ${PHOTO_MIN / 1024}–${PHOTO_MAX / 1024} KB)`);
   ok(photo.inRange && photo.size >= PHOTO_MIN && photo.size <= PHOTO_MAX, "detailed photo lands inside 30–80 KB");

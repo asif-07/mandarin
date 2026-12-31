@@ -11,6 +11,7 @@ import { loadTemplateAssets } from "@/lib/pdf/assets";
 import { FONT_STACK } from "@/lib/pdf/fonts";
 import { buildXlsx, type Cell } from "@/lib/visa/xlsx";
 import { groupRef } from "@/lib/queries/travel";
+import { byVisaOrder } from "@/lib/visa/order";
 
 /**
  * Shanghai group visa pack, exactly as the visa team asks for it:
@@ -26,7 +27,7 @@ import { groupRef } from "@/lib/queries/travel";
 type Client = SupabaseClient<Database>;
 
 const SELECT =
-  "id, group_ref, reference_prefix, partner_code, source, group_code, travel_date, travel_end_date, label, hotel_name, arrival_flight_no, departure_flight_no, entry_port, exit_port, group_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at), travellers(id, traveller_ref, full_name, given_name, surname, sex, date_of_birth, nationality, passport_number, passport_expiry, travel_start_date, travel_end_date, status, passport_ocr, traveller_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at))";
+  "id, group_ref, reference_prefix, partner_code, source, group_code, travel_date, travel_end_date, label, hotel_name, arrival_flight_no, departure_flight_no, entry_port, exit_port, group_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at), travellers(id, traveller_ref, full_name, given_name, surname, sex, date_of_birth, nationality, passport_number, passport_expiry, travel_start_date, travel_end_date, status, passport_ocr, visa_no, created_at, traveller_documents(id, doc_type, file_name, storage_path, mime_type, deleted_at))";
 
 export type PackDoc = { id: string; doc_type: string; file_name: string; storage_path: string; mime_type: string };
 export type PackTraveller = {
@@ -51,7 +52,7 @@ export type PackTraveller = {
   datesMismatch: boolean;
 };
 export type PackData = {
-  group: { id: string; ref: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; label: string | null };
+  group: { id: string; ref: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; label: string | null; /** "Shereef": the first applicant, used to name group files ("Shereef team"). */ teamName: string };
   travellers: PackTraveller[];
   groupDocs: PackDoc[];
 };
@@ -85,7 +86,7 @@ async function fetchRow(supabase: Client, groupId: string) {
 function toPackData(g: GroupRow): PackData {
   const travellers = [...g.travellers]
     .filter((t) => t.status !== "cancelled")
-    .sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .sort(byVisaOrder)
     .map((t, i) => {
       const ocr = (t.passport_ocr && typeof t.passport_ocr === "object" ? (t.passport_ocr as { passport_number?: string; given_names?: string; surname?: string }) : null) ?? null;
       const passportName = [ocr?.given_names, ocr?.surname].filter(Boolean).join(" ") || [t.given_name, t.surname].filter(Boolean).join(" ") || t.full_name;
@@ -101,7 +102,7 @@ function toPackData(g: GroupRow): PackData {
         nationality: t.nationality,
         passport_number: t.passport_number,
         passport_expiry: t.passport_expiry,
-        title: `${i + 1} ${cleanTitleName(t.full_name)}`,
+        title: `${i + 1} ${cleanTitleName([t.surname, t.given_name].filter(Boolean).join(" ") || t.full_name).toUpperCase()}`,
         docs: t.traveller_documents.filter((d) => !d.deleted_at).map((d) => ({ id: d.id, doc_type: d.doc_type, file_name: d.file_name, storage_path: d.storage_path, mime_type: d.mime_type })),
         mrzNumber: ocr?.passport_number ?? null,
         passportName: passportName.toUpperCase(),
@@ -109,15 +110,21 @@ function toPackData(g: GroupRow): PackData {
       };
     });
   return {
-    group: { id: g.id, ref: g.group_ref ?? groupRef(g), travel_date: g.travel_date, travel_end_date: g.travel_end_date, hotel_name: g.hotel_name, arrival_flight_no: g.arrival_flight_no, departure_flight_no: g.departure_flight_no, label: g.label },
+    group: { id: g.id, ref: g.group_ref ?? groupRef(g), travel_date: g.travel_date, travel_end_date: g.travel_end_date, hotel_name: g.hotel_name, arrival_flight_no: g.arrival_flight_no, departure_flight_no: g.departure_flight_no, label: g.label, teamName: travellers[0] ? cleanTitleName(travellers[0].given_name || travellers[0].full_name.split(" ")[0] || travellers[0].full_name).toUpperCase() : "GROUP" },
     travellers,
     groupDocs: g.group_documents.filter((d) => !d.deleted_at).map((d) => ({ id: d.id, doc_type: d.doc_type, file_name: d.file_name, storage_path: d.storage_path, mime_type: d.mime_type })),
   };
 }
 
-export async function loadVisaPackGroup(supabase: Client, groupId: string): Promise<PackData | null> {
+/** With `persist`, the numbers shown are written back (1..N) so they stay fixed when people are added later. */
+export async function loadVisaPackGroup(supabase: Client, groupId: string, opts: { persist?: boolean } = {}): Promise<PackData | null> {
   const g = await fetchRow(supabase, groupId);
-  return g ? toPackData(g) : null;
+  if (!g) return null;
+  if (opts.persist) {
+    const ordered = [...g.travellers].filter((t) => t.status !== "cancelled").sort(byVisaOrder);
+    await Promise.all(ordered.map((t, i) => (t.visa_no === i + 1 ? null : supabase.from("travellers").update({ visa_no: i + 1 }).eq("id", t.id))));
+  }
+  return toPackData(g);
 }
 
 /** Own groups still to travel (or back within the last 30 days), each with its pack data, soonest first. */
@@ -217,9 +224,6 @@ async function toPdf(doc: PackDoc, bytes: Uint8Array): Promise<Uint8Array> {
 export const PHOTO_MIN = 30 * 1024;
 export const PHOTO_MAX = 80 * 1024;
 
-/** Where the air ticket and the hotel voucher come from: one file per applicant, or one group file. */
-export type PackOptions = { ticket: "per_applicant" | "group"; hotel: "per_applicant" | "group" };
-export const DEFAULT_OPTIONS: PackOptions = { ticket: "per_applicant", hotel: "group" };
 
 /**
  * White background, 35×45 mm proportions, JPG between 30 and 80 KB, with
@@ -266,7 +270,6 @@ export async function toVisaPhoto(bytes: Uint8Array, caption: string, browser: B
 /** Everything converted and named, ready to be packed as a ZIP or merged into one PDF. */
 export type PackAssets = {
   root: string;
-  options: PackOptions;
   applicants: { t: PackTraveller; passportPdf: Uint8Array | null; photoJpg: Buffer | null; ticketPdf: Uint8Array | null; hotelPdf: Uint8Array | null }[];
   groupTicketPdf: Uint8Array | null;
   groupHotelPdf: Uint8Array | null;
@@ -274,7 +277,7 @@ export type PackAssets = {
   warnings: string[];
 };
 
-export async function collectAssets(supabase: Client, data: PackData, options: PackOptions, browser: Browser): Promise<PackAssets> {
+export async function collectAssets(supabase: Client, data: PackData, browser: Browser): Promise<PackAssets> {
   const warnings: string[] = [];
   const gdoc = (type: string) => data.groupDocs.find((d) => d.doc_type === type);
   const fetchDoc = async (d: PackDoc | undefined, what: string): Promise<[PackDoc, Uint8Array] | null> => {
@@ -319,33 +322,22 @@ export async function collectAssets(supabase: Client, data: PackData, options: P
     } else if (photo) warnings.push(`${t.title}: photo is not an image file, not included`);
     else warnings.push(`${t.title}: photo missing`);
 
-    // Per applicant: the applicant's own ticket, else the group ticket copied under their number. Group mode: own tickets only.
-    let ticketPdf: Uint8Array | null = null;
+    // An applicant's own ticket or booking is numbered like their passport; a group file is added once, unnumbered.
     const ownTicket = await fetchDoc(t.docs.find((d) => d.doc_type === "flight_ticket"), `${t.title} air ticket`);
-    if (ownTicket) ticketPdf = await toPdf(ownTicket[0], ownTicket[1]);
-    else if (options.ticket === "per_applicant") {
-      if (groupTicketPdf) ticketPdf = groupTicketPdf;
-      else warnings.push(`${t.title}: air ticket missing`);
-    }
-    let hotelPdf: Uint8Array | null = null;
+    const ticketPdf = ownTicket ? await toPdf(ownTicket[0], ownTicket[1]) : null;
+    if (!ticketPdf && !groupTicketPdf) warnings.push(`${t.title}: air ticket missing`);
     const ownHotel = await fetchDoc(t.docs.find((d) => d.doc_type === "hotel_booking"), `${t.title} hotel`);
-    if (ownHotel) hotelPdf = await toPdf(ownHotel[0], ownHotel[1]);
-    else if (options.hotel === "per_applicant") {
-      if (groupHotelPdf) hotelPdf = groupHotelPdf;
-      else warnings.push(`${t.title}: hotel voucher missing`);
-    }
+    const hotelPdf = ownHotel ? await toPdf(ownHotel[0], ownHotel[1]) : null;
+    if (!hotelPdf && !groupHotelPdf) warnings.push(`${t.title}: hotel booking missing`);
     applicants.push({ t, passportPdf, photoJpg, ticketPdf, hotelPdf });
   }
-  if (options.ticket === "group" && !groupTicketPdf && !applicants.every((a) => a.ticketPdf)) warnings.push("Group air ticket missing");
-  if (options.hotel === "group" && !groupHotelPdf && !applicants.every((a) => a.hotelPdf)) warnings.push("Group hotel voucher missing");
-  return { root: `${data.group.ref} Shanghai visa pack`, options, applicants, groupTicketPdf, groupHotelPdf, itineraryPdf, warnings };
+  return { root: `${data.group.ref} Shanghai visa pack`, applicants, groupTicketPdf, groupHotelPdf, itineraryPdf, warnings };
 }
 
 function readme(data: PackData, assets: PackAssets): string {
   return [
     `${data.group.ref} · Shanghai group visa pack · ${data.travellers.length} applicants`,
     `Entry ${data.group.travel_date} · exit ${data.group.travel_end_date}${data.group.hotel_name ? ` · hotel ${data.group.hotel_name}` : ""}${data.group.arrival_flight_no ? ` · flight ${data.group.arrival_flight_no}` : ""}`,
-    `Air ticket: ${assets.options.ticket === "group" ? "one group file" : "one per applicant"} · Hotel voucher: ${assets.options.hotel === "group" ? "one group file" : "one per applicant"}`,
     "",
     "Order of applicants (same order in every folder and in the list):",
     ...data.travellers.map((t) => `  ${t.title}`),
@@ -361,15 +353,18 @@ export type BuiltPack = { bytes: Uint8Array; fileName: string; warnings: string[
 export async function buildVisaPackZip(data: PackData, assets: PackAssets): Promise<BuiltPack> {
   const zip = new JSZip();
   const { root } = assets;
+  // Folder and file names follow the visa team's own sample: ppt, photo, TKT; "1 PATEL TARUN", "1 PATEL TARUN_Airticket".
   for (const a of assets.applicants) {
-    if (a.passportPdf) zip.file(`${root}/1 Passport/${a.t.title}.pdf`, a.passportPdf);
-    if (a.photoJpg) zip.file(`${root}/2 Photo/${a.t.title}.jpg`, a.photoJpg);
-    if (a.ticketPdf) zip.file(`${root}/3 Air ticket/${a.t.title}.pdf`, a.ticketPdf);
-    if (a.hotelPdf) zip.file(`${root}/4 Hotel voucher/${a.t.title}.pdf`, a.hotelPdf);
+    if (a.passportPdf) zip.file(`${root}/1 ppt/${a.t.title}.pdf`, a.passportPdf);
+    if (a.photoJpg) zip.file(`${root}/2 photo/${a.t.title}.jpg`, a.photoJpg);
+    if (a.ticketPdf) zip.file(`${root}/3 TKT/${a.t.title}_Airticket.pdf`, a.ticketPdf);
+    if (a.hotelPdf) zip.file(`${root}/4 hotel/${a.t.title}_Hotel.pdf`, a.hotelPdf);
   }
-  if (assets.options.ticket === "group" && assets.groupTicketPdf) zip.file(`${root}/3 Air ticket/Group air ticket.pdf`, assets.groupTicketPdf);
-  if (assets.options.hotel === "group" && assets.groupHotelPdf) zip.file(`${root}/4 Hotel voucher/Hotel voucher - all applicants.pdf`, assets.groupHotelPdf);
-  if (assets.itineraryPdf) zip.file(`${root}/5 Itinerary/Itinerary in China.pdf`, assets.itineraryPdf);
+  // Group files are not numbered: they carry the first applicant's name, "SHEREEF TEAM".
+  const team = `${data.group.teamName} TEAM`;
+  if (assets.groupTicketPdf) zip.file(`${root}/3 TKT/${team}_Airticket.pdf`, assets.groupTicketPdf);
+  if (assets.groupHotelPdf) zip.file(`${root}/4 hotel/${team}_Hotel.pdf`, assets.groupHotelPdf);
+  if (assets.itineraryPdf) zip.file(`${root}/5 itinerary/${team}_Itinerary.pdf`, assets.itineraryPdf);
   zip.file(`${root}/Visa applicants list.xlsx`, await buildXlsx("Applicants", visaListRows(data), [5, 18, 22, 5, 13, 13, 14, 15, 11, 11, 10, 24]));
   zip.file(`${root}/README.txt`, readme(data, assets));
   const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
@@ -449,8 +444,8 @@ export async function buildVisaPackPdf(data: PackData, assets: PackAssets): Prom
     if (a.hotelPdf) await appendPdf(a.hotelPdf, `${who} · Hotel voucher`);
   }
   // 3. Group documents
-  if (assets.options.ticket === "group" && assets.groupTicketPdf) await appendPdf(assets.groupTicketPdf, "Group air ticket");
-  if (assets.options.hotel === "group" && assets.groupHotelPdf) await appendPdf(assets.groupHotelPdf, "Hotel voucher · all applicants");
+  if (assets.groupTicketPdf) await appendPdf(assets.groupTicketPdf, `${data.group.teamName} TEAM · Air ticket`);
+  if (assets.groupHotelPdf) await appendPdf(assets.groupHotelPdf, `${data.group.teamName} TEAM · Hotel booking`);
   if (assets.itineraryPdf) await appendPdf(assets.itineraryPdf, "Itinerary in China");
 
   out.setTitle(`${data.group.ref} - Shanghai group visa pack`);

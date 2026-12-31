@@ -1,52 +1,47 @@
 "use client";
 
-import { useState } from "react";
-import { FileText, FolderArchive } from "lucide-react";
+import { useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, FileText, FolderArchive } from "lucide-react";
+import { toast } from "sonner";
 import { buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { moveVisaApplicant } from "@/lib/actions/visa-pack";
 
-/** Air ticket and hotel voucher mode, then the ZIP or the single-PDF download. */
+/** The ZIP download (folders with the PDFs and photos inside); the single PDF stays as a secondary option. */
 export function PackDownload({ groupId, blocked }: { groupId: string; blocked: boolean }) {
-  const [ticket, setTicket] = useState<"per_applicant" | "group">("per_applicant");
-  const [hotel, setHotel] = useState<"per_applicant" | "group">("group");
-  const qs = (format: "zip" | "pdf") => `/api/groups/${groupId}/visa-pack?format=${format}&ticket=${ticket}&hotel=${hotel}${blocked ? "&force=1" : ""}`;
+  const qs = (format: "zip" | "pdf") => `/api/groups/${groupId}/visa-pack?format=${format}${blocked ? "&force=1" : ""}`;
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-mr-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-end">
-      <div className="space-y-1.5">
-        <Label htmlFor="vp_ticket">Air ticket</Label>
-        <Select value={ticket} onValueChange={(v) => setTicket(v as typeof ticket)}>
-          <SelectTrigger id="vp_ticket" className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="per_applicant">One per applicant (numbered)</SelectItem>
-            <SelectItem value="group">Single group ticket file</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="vp_hotel">Hotel voucher</Label>
-        <Select value={hotel} onValueChange={(v) => setHotel(v as typeof hotel)}>
-          <SelectTrigger id="vp_hotel" className="w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="group">Group voucher (all names)</SelectItem>
-            <SelectItem value="per_applicant">One booking per applicant</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="flex flex-wrap gap-2 sm:ml-auto">
-        <a href={qs("pdf")} className={buttonVariants({ variant: blocked ? "outline" : "default" })} title={blocked ? "Downloads with the problems unresolved" : "Everything in one PDF, in the list order"}>
-          <FileText /> {blocked ? "Single PDF anyway" : "Download single PDF"}
-        </a>
-        <a href={qs("zip")} className={buttonVariants({ variant: "outline" })} title={blocked ? "Downloads with the problems unresolved" : "Numbered folders and the applicants sheet"}>
-          <FolderArchive /> {blocked ? "ZIP anyway" : "Download ZIP (folders)"}
-        </a>
-      </div>
-      <p className={cn("basis-full text-[11px] text-mr-muted")}>Per applicant: each applicant gets their own ticket or booking, or a numbered copy of the group file. Group: one file for everyone. The single PDF follows the same order: list, then each applicant&apos;s passport, photo with name, ticket and voucher, then the group files and the itinerary.</p>
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-mr-line bg-white p-4">
+      <a href={qs("zip")} className={buttonVariants({ variant: blocked ? "outline" : "default" })} title="Folders: 1 ppt, 2 photo, 3 TKT, 4 hotel, 5 itinerary, plus the applicants list">
+        <FolderArchive /> {blocked ? "Download ZIP anyway" : "Download ZIP"}
+      </a>
+      <a href={qs("pdf")} className={buttonVariants({ variant: "ghost", size: "sm" })} title="Everything in one PDF, same order">
+        <FileText /> Single PDF
+      </a>
+      <p className="basis-full text-[11px] text-mr-muted">Each applicant keeps the same number in every folder. A group ticket or group hotel voucher is not numbered: it is named after the first applicant, for example “SHEREEF TEAM”. File names are in capitals, surname first, as in the visa team&apos;s sample.</p>
     </div>
+  );
+}
+
+/** Up / down arrows that change an applicant's number in the visa list. */
+export function ReorderButtons({ groupId, travellerId, first, last }: { groupId: string; travellerId: string; first: boolean; last: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const move = (dir: -1 | 1) =>
+    start(async () => {
+      const res = await moveVisaApplicant(groupId, travellerId, dir);
+      if (!res.ok) return void toast.error(res.error);
+      router.refresh();
+    });
+  const cls = "inline-flex size-6 items-center justify-center rounded border border-mr-line text-mr-body hover:bg-mr-surface disabled:opacity-30";
+  return (
+    <span className="mt-1 inline-flex gap-1">
+      <button type="button" className={cls} disabled={pending || first} onClick={() => move(-1)} aria-label="Move up in the visa list">
+        <ArrowUp className="size-3" />
+      </button>
+      <button type="button" className={cls} disabled={pending || last} onClick={() => move(1)} aria-label="Move down in the visa list">
+        <ArrowDown className="size-3" />
+      </button>
+    </span>
   );
 }

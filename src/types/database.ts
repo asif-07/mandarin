@@ -2021,6 +2021,7 @@ export type Database = {
           par_requested_at: string | null
           given_name: string | null
           surname: string | null
+          visa_no: number | null
         }
         Insert: {
           created_at?: string | null
@@ -2063,6 +2064,7 @@ export type Database = {
           par_requested_at?: string | null
           given_name?: string | null
           surname?: string | null
+          visa_no?: number | null
         }
         Update: {
           created_at?: string | null
@@ -2105,6 +2107,7 @@ export type Database = {
           par_requested_at?: string | null
           given_name?: string | null
           surname?: string | null
+          visa_no?: number | null
         }
         Relationships: [
           {
