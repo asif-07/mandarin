@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Chip } from "@/components/shared/chip";
 import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
-import { checkVisaPack, loadVisaPackGroup, visaListRows } from "@/lib/visa/shanghai-pack";
+import { checkVisaPack, loadVisaPackGroup, visaListRows } from "@/lib/visa/pack-data";
 import { formatDateRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

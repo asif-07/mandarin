@@ -7,7 +7,7 @@ import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { Chip } from "@/components/shared/chip";
 import { buttonVariants } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
-import { checkVisaPack, listVisaPackGroups } from "@/lib/visa/shanghai-pack";
+import { checkVisaPack, listVisaPackGroups } from "@/lib/visa/pack-data";
 import { formatDateRange, todayISO, toISODate } from "@/lib/format";
 import { parseISO, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
