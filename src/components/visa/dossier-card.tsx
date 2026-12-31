@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronDown, Mail, MessageCircle, Phone, UserPlus } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, FolderArchive, Mail, MessageCircle, Phone, UserPlus } from "lucide-react";
 import { Chip } from "@/components/shared/chip";
 import { buttonVariants } from "@/components/ui/button";
 import { ApplicationActions } from "@/components/travel/application-actions";
@@ -160,6 +160,11 @@ export function DossierCard({ r, suggestions, origin }: { r: ApplicationRow; sug
           <div className="flex flex-wrap items-center gap-2">
             <ApplicationActions applicationId={r.id} status={r.status} token={r.token} travellerId={r.passengers[0]?.id} ungroupedIds={r.status !== "draft" ? ungrouped.map((p) => p.id) : []} dates={{ travel_date: r.travel_start_date, travel_end_date: r.travel_end_date }} groupLabel={groupLabel} />
           </div>
+          {r.travel_group_id && (
+            <Link href={`/travel/groups/${r.travel_group_id}/visa-pack`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <FolderArchive /> Visa pack
+            </Link>
+          )}
           {reminder && (
             <a href={reminder} target="_blank" rel="noopener" className={buttonVariants({ variant: "outline", size: "sm", className: "border-mr-success/30 bg-mr-success/5 text-mr-success hover:bg-mr-success/10 hover:text-mr-success" })}>
               <MessageCircle /> {anyMissing ? "WhatsApp reminder" : "WhatsApp"}

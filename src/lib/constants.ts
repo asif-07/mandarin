@@ -128,7 +128,8 @@ export function packageDetail(tier: string | null | undefined, hotel_stars?: num
 /** Documents that can be uploaded once for a whole group instead of per traveller. */
 export const GROUP_DOC_TYPES = [
   { value: "flight_ticket", label: "Group flight ticket", covers: "flight_ticket" },
-  { value: "hotel_booking", label: "Group hotel booking", covers: "hotel_booking" },
+  { value: "hotel_booking", label: "Group hotel voucher", covers: "hotel_booking" },
+  { value: "itinerary", label: "Itinerary in China", covers: "itinerary" },
 ] as const;
 export type GroupDocType = (typeof GROUP_DOC_TYPES)[number]["value"];
 

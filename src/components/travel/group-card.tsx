@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileText, Plane, Ticket, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileText, FolderArchive, Plane, Ticket, Users } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Chip } from "@/components/shared/chip";
 import { WorkflowStatusChip } from "@/components/workflow/status-chip";
@@ -402,7 +402,12 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
               </Link>
             )
           ) : (
-            <CompileGroupButton groupId={g.id} travellerCount={travellers.length} />
+            <>
+              <Link href={`/travel/groups/${g.id}/visa-pack`} className={buttonVariants({ variant: "outline", size: "sm" })} title="Numbered passport, photo, ticket, hotel and itinerary folders plus the applicants list, as the Shanghai visa team asks">
+                <FolderArchive /> Visa pack
+              </Link>
+              <CompileGroupButton groupId={g.id} travellerCount={travellers.length} />
+            </>
           )}
         </div>
       </div>
