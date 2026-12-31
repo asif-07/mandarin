@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, FileCheck2, FileText, LayoutDashboard, Plane, Route, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Building2, FileCheck2, FileText, LayoutDashboard, Plane, Route, Settings, Stamp, Users, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/lib/constants";
 import { resolveNav, type NavItem } from "@/lib/nav";
@@ -15,6 +15,7 @@ const ICONS: Record<(typeof NAV_ITEMS)[number]["icon"], LucideIcon> = {
   Building2,
   Route,
   FileCheck2,
+  Stamp,
   Wallet,
   Settings,
 };

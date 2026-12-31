@@ -403,7 +403,7 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
             )
           ) : (
             <>
-              <Link href={`/travel/groups/${g.id}/visa-pack`} className={buttonVariants({ variant: "outline", size: "sm" })} title="Numbered passport, photo, ticket, hotel and itinerary folders plus the applicants list, as the Shanghai visa team asks">
+              <Link href={`/shanghai-visa/${g.id}`} className={buttonVariants({ variant: "outline", size: "sm" })} title="Numbered passport, photo, ticket, hotel and itinerary folders plus the applicants list, as the Shanghai visa team asks">
                 <FolderArchive /> Visa pack
               </Link>
               <CompileGroupButton groupId={g.id} travellerCount={travellers.length} />

@@ -13,6 +13,7 @@ export const COMPANY = {
 export const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: "LayoutDashboard", adminOnly: false },
   { href: "/visa", label: "Visa applications", icon: "FileCheck2", adminOnly: false },
+  { href: "/shanghai-visa", label: "Shanghai Visa", icon: "Stamp", adminOnly: false },
   {
     href: "/travel",
     label: "Travel",

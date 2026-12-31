@@ -161,7 +161,7 @@ export function DossierCard({ r, suggestions, origin }: { r: ApplicationRow; sug
             <ApplicationActions applicationId={r.id} status={r.status} token={r.token} travellerId={r.passengers[0]?.id} ungroupedIds={r.status !== "draft" ? ungrouped.map((p) => p.id) : []} dates={{ travel_date: r.travel_start_date, travel_end_date: r.travel_end_date }} groupLabel={groupLabel} />
           </div>
           {r.travel_group_id && (
-            <Link href={`/travel/groups/${r.travel_group_id}/visa-pack`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Link href={`/shanghai-visa/${r.travel_group_id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <FolderArchive /> Visa pack
             </Link>
           )}

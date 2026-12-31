@@ -76,9 +76,13 @@ function ymd(iso: string | null | undefined): string {
   return iso ? iso.replace(/-/g, "") : "";
 }
 
-export async function loadVisaPackGroup(supabase: Client, groupId: string): Promise<PackData | null> {
-  const { data: g } = await supabase.from("travel_groups").select(SELECT).eq("id", groupId).maybeSingle();
-  if (!g) return null;
+type GroupRow = NonNullable<Awaited<ReturnType<typeof fetchRow>>>;
+async function fetchRow(supabase: Client, groupId: string) {
+  const { data } = await supabase.from("travel_groups").select(SELECT).eq("id", groupId).maybeSingle();
+  return data;
+}
+
+function toPackData(g: GroupRow): PackData {
   const travellers = [...g.travellers]
     .filter((t) => t.status !== "cancelled")
     .sort((a, b) => a.full_name.localeCompare(b.full_name))
@@ -109,6 +113,17 @@ export async function loadVisaPackGroup(supabase: Client, groupId: string): Prom
     travellers,
     groupDocs: g.group_documents.filter((d) => !d.deleted_at).map((d) => ({ id: d.id, doc_type: d.doc_type, file_name: d.file_name, storage_path: d.storage_path, mime_type: d.mime_type })),
   };
+}
+
+export async function loadVisaPackGroup(supabase: Client, groupId: string): Promise<PackData | null> {
+  const g = await fetchRow(supabase, groupId);
+  return g ? toPackData(g) : null;
+}
+
+/** Own groups still to travel (or back within the last 30 days), each with its pack data, soonest first. */
+export async function listVisaPackGroups(supabase: Client, opts: { from: string } ): Promise<PackData[]> {
+  const { data } = await supabase.from("travel_groups").select(SELECT).eq("source", "internal").gte("travel_end_date", opts.from).order("travel_date").limit(120);
+  return (data ?? []).map((g) => toPackData(g as GroupRow));
 }
 
 const isImage = (d: PackDoc) => d.mime_type.startsWith("image/");
