@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { CheckCircle2, Inbox, UserRoundX, Users } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { EmptyState } from "@/components/shell/empty-state";
+import { PageHeader } from "@/components/shell/page-header";
+import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { ClearFilters, SearchParamInput, SelectParam } from "@/components/shared/url-filters";
 import { ApplyLinkButton } from "@/components/apply/apply-link-button";
 import { SegmentedTabs } from "@/components/visa/segmented-tabs";
@@ -91,29 +93,25 @@ export default async function VisaApplicationsPage({ searchParams }: { searchPar
   );
 
   return (
-    <div className="space-y-6">
-      {/* Brief + actions */}
-      <div className="flex flex-col gap-4 rounded-xl border border-mr-line bg-white p-5 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-        <div className="max-w-4xl space-y-1.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight text-mr-ink">Visa applications</h1>
-            <span className="rounded border border-mr-line bg-mr-surface px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-mr-body">144-hour transit</span>
-          </div>
-          <p className="text-sm leading-relaxed text-mr-body">Applications from the public link. Travellers upload for themselves and their co-passengers, or send them a personal link. Passports are read by OCR; passport front and back, photo and PAN card are needed for every passenger; the PAR question tells you who needs a PAR from us.</p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <ApplyLinkButton />
-          <ExportCsvButton rows={csv} />
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        className="mb-0"
+        title="Visa applications"
+        description="144-hour transit applications from the public link."
+        actions={
+          <>
+            <ApplyLinkButton />
+            <ExportCsvButton rows={csv} />
+          </>
+        }
+      />
 
-      {/* Metrics */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric accent="bg-mr-red" label="Submitted / in review" value={stats.review} aside={stats.reviewToday ? `+${stats.reviewToday} today` : undefined} asideClass="text-mr-red" hint="Applications waiting for a check" pulse={stats.review > 0} />
-        <Metric accent="bg-mr-ink" label="Passengers" value={stats.pax} aside={`across ${stats.groups} application${stats.groups === 1 ? "" : "s"}`} hint="In submitted applications" icon={<Users className="size-4 text-mr-muted" />} />
-        <Metric accent="bg-mr-success" label="Can apply directly" value={stats.ready} aside="ready to lodge" asideClass="text-mr-success" hint="PAR and hotel in for every passenger" icon={<CheckCircle2 className="size-4 text-mr-success" />} />
-        <Metric accent="bg-mr-warning" label="Not grouped / action" value={stats.ungrouped} aside={stats.singles ? `${stats.singles} travelling alone` : undefined} asideClass="rounded bg-mr-warning/10 px-1.5 py-0.5 text-mr-warning" hint="Passengers still to place in a group" icon={<UserRoundX className="size-4 text-mr-warning" />} />
-      </section>
+      <StatGrid cols={4}>
+        <StatCard label="To review" value={stats.review} hint={stats.reviewToday ? `${stats.reviewToday} came in today` : "submitted, waiting for a check"} tone={stats.review ? "red" : "success"} />
+        <StatCard label="Passengers" value={stats.pax} hint={`in ${stats.groups} submitted application${stats.groups === 1 ? "" : "s"}`} tone="ink" />
+        <StatCard label="Ready to lodge" value={stats.ready} hint="PAR and hotel in for everyone" tone={stats.ready ? "success" : "neutral"} />
+        <StatCard label="Not grouped" value={stats.ungrouped} hint={stats.singles ? `${stats.singles} travelling alone` : "passengers to place in a group"} tone={stats.ungrouped ? "warning" : "success"} />
+      </StatGrid>
 
       {/* Filter hub */}
       <Suspense>
@@ -188,29 +186,6 @@ export default async function VisaApplicationsPage({ searchParams }: { searchPar
   );
 }
 
-function Metric({ accent, label, value, aside, asideClass, hint, icon, pulse }: { accent: string; label: string; value: number; aside?: string; asideClass?: string; hint: string; icon?: React.ReactNode; pulse?: boolean }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-mr-line bg-white p-4 shadow-xs transition-shadow hover:shadow-md">
-      <div className={cn("absolute inset-y-0 left-0 w-1", accent)} />
-      <div className="mb-2 flex items-start justify-between">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-mr-body">{label}</span>
-        {pulse ? (
-          <span className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-mr-red opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-mr-red" />
-          </span>
-        ) : (
-          icon
-        )}
-      </div>
-      <div className="flex items-baseline gap-2.5">
-        <span className="tnum font-heading text-3xl font-bold tracking-tight text-mr-ink">{value}</span>
-        {aside && <span className={cn("text-xs font-medium text-mr-body", asideClass)}>{aside}</span>}
-      </div>
-      <p className="mt-1 text-xs text-mr-muted">{hint}</p>
-    </div>
-  );
-}
 
 function PageLink({ href, children, active, disabled }: { href: string; children: React.ReactNode; active?: boolean; disabled?: boolean }) {
   const cls = cn("rounded px-2.5 py-1 text-xs font-medium", active ? "bg-mr-red text-white" : "border border-mr-line bg-white text-mr-body hover:bg-mr-surface", disabled && "pointer-events-none opacity-40");

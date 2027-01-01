@@ -6,7 +6,8 @@ export const loginSchema = z.object({
     .trim()
     .toLowerCase()
     .min(1, "Enter your username")
-    .regex(/^[a-z0-9._-]+$/, "Username can only contain letters, numbers, dots and dashes"),
+    // A bare username, or a full email address for accounts that sign in with one.
+    .regex(/^[a-z0-9._-]+(@[a-z0-9.-]+\.[a-z]{2,})?$/, "Enter your username or your email address"),
   password: z.string().min(1, "Enter your password"),
 });
 

@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Layers, Plus } from "lucide-react";
+import { Layers } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/shell/empty-state";
-import { buttonVariants } from "@/components/ui/button";
 import { TravelRangeNav, type RangeView } from "@/components/travel/date-param";
 import { GroupsToolbar } from "@/components/travel/groups-manager";
 import { GroupCard } from "@/components/travel/group-card";
@@ -109,15 +108,10 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
   return (
     <>
       <PageHeader
-        title="Travel by group"
+        title="Groups by date"
         description={`${rangeLabel} · ${stats.groups} group${stats.groups === 1 ? "" : "s"} · ${totalTravellers} travellers`}
         actions={
-          <>
-            <GroupsToolbar />
-            <Link href="/travel/travellers/new" className={buttonVariants({ variant: "outline" })}>
-              <Plus /> New traveller
-            </Link>
-          </>
+          <GroupsToolbar />
         }
       />
       <Suspense>
@@ -127,7 +121,7 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
       </Suspense>
 
       {!error && list.length > 0 && (
-        <StatGrid cols={6} className="mb-6">
+        <StatGrid cols={6} className="mb-5">
           <StatCard label="Groups" value={stats.groups} hint={`${totalTravellers} travellers`} tone="ink" />
           <StatCard label="Ready" value={stats.ready} hint="nothing outstanding" tone={stats.ready === stats.groups ? "success" : "neutral"} />
           <StatCard label="Missing documents" value={stats.docs} hint="groups with gaps" tone={stats.docs ? "red" : "success"} />
@@ -142,7 +136,7 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
       ) : list.length === 0 ? (
         <EmptyState icon={Layers} title={view === "day" ? `No groups on ${formatDate(date)}. Create them, or pick another date.` : `No groups travelling in ${rangeLabel}.`} action={<GroupsToolbar />} />
       ) : view === "day" ? (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{list.map(card)}</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">{list.map(card)}</div>
       ) : (
         <div className="space-y-8">
           {byDate.map(([d, dayGroups]) => (
@@ -155,7 +149,7 @@ export default async function TravelByGroupPage({ searchParams }: { searchParams
                   {dayGroups.length} group{dayGroups.length === 1 ? "" : "s"} · {dayGroups.reduce((n, g) => n + groupPax(g), 0)} pax
                 </span>
               </h2>
-              <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{dayGroups.map(card)}</div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">{dayGroups.map(card)}</div>
             </section>
           ))}
         </div>

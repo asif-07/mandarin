@@ -396,7 +396,7 @@ export function InvoiceForm(props: Props) {
                 </div>
               </div>
 
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <DndContext id="invoice-lines" sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
                 <SortableContext items={items.fields.map((f) => f.id)} strategy={verticalListSortingStrategy}>
                   <div className="space-y-3">
                     {items.fields.map((field, index) => (

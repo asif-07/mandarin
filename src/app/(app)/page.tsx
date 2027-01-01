@@ -171,7 +171,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader title="Dashboard" description={formatDate(today)} />
 
-      <StatGrid cols={6}>
+      <StatGrid cols={6} className="mb-5">
         <StatCard label="Travellers this month" value={totalThisMonth} hint={`${monthTravelledOrTravelling + monthPartnerDeparted} departed · ${monthPartnerPax} in partner packs · ${monthComplete} of ours fully documented`} href="/travel/travellers" icon={<Users />} />
         <StatCard label="Next 7 days" value={travellersNext7} hint={`${formatDate(today)} to ${formatDate(in7)}`} href="/travel?view=week" tone={travellersNext7 ? "warning" : "neutral"} icon={<Plane />} />
         <StatCard label="Groups this month" value={groupsThisMonth} hint={monthLabel} href="/travel?view=month" />
@@ -195,49 +195,32 @@ export default async function DashboardPage() {
             No groups travelling today or later. <Link href="/travel/groups" className="underline">Create groups</Link> to see them here.
           </p>
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {upcomingGroups.map((g) => (
-              <li key={g.id} className={cn("rounded-lg border bg-white p-5", g.travelling ? "border-mr-ink" : "border-mr-line")}>
+              <li key={g.id} className={cn("rounded-xl border bg-white p-4", g.travelling ? "border-mr-ink" : "border-mr-line")}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="tnum text-sm font-medium text-mr-body">{formatDateRange(g.travel_date, g.travel_end_date)}</p>
-                    <Link href={`/travel?date=${g.travel_date}`} className="mt-0.5 block truncate font-heading text-xl font-semibold text-mr-ink hover:underline">
+                    <Link href={`/travel?date=${g.travel_date}`} className="block truncate font-heading text-lg font-semibold text-mr-ink hover:underline">
                       {g.group_code}
                       {g.partner_code && <Chip tone="ink" className="ml-2 align-middle font-sans">{g.b2b ? "B2B" : "Partner"} {g.partner_code}</Chip>}
-                      {g.label ? <span className="font-sans text-base font-normal text-mr-body"> · {g.label}</span> : null}
+                      {g.label ? <span className="font-sans text-sm font-normal text-mr-body"> · {g.label}</span> : null}
                     </Link>
+                    <p className="tnum mt-0.5 truncate text-sm text-mr-body">
+                      {formatDateRange(g.travel_date, g.travel_end_date)} · {g.pax} pax
+                    </p>
                   </div>
                   <Chip tone={g.travelling ? "ink" : g.days <= 7 ? "warning" : "neutral"} className="shrink-0">{g.travelling ? "Travelling now" : g.days === 1 ? "Tomorrow" : `In ${g.days} days`}</Chip>
                 </div>
-                <div className="mt-4 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="micro-label">Travellers</p>
-                    <p className="tnum mt-1 font-heading text-3xl font-semibold leading-none text-mr-ink">{g.pax}</p>
-                  </div>
-                  {!g.b2b && (
-                    <div className="text-right">
-                      <p className="micro-label">Documents complete</p>
-                      <div className="mt-1 flex justify-end">
-                        <DocsBadge count={g.complete} total={g.pax} />
-                      </div>
-                    </div>
-                  )}
-                  {g.b2b && (
-                    <div className="text-right">
-                      <p className="micro-label">Pack</p>
-                      <p className="mt-1 text-xs text-mr-body">{g.pack_path ? "Partner PDF filed" : "Not uploaded"}</p>
-                    </div>
-                  )}
-                </div>
-                <p className="mt-4 truncate border-t border-mr-line pt-3 text-xs text-mr-muted">
+                <p className="mt-2 truncate text-xs text-mr-muted">
                   {g.entry_port && g.exit_port ? `In: ${g.entry_port} · Out: ${g.exit_port}` : <span className="text-mr-warning">Entry / exit port missing</span>}
                   {g.guide_name ? ` · Guide: ${g.guide_name}` : ""}
                 </p>
-                <div className="mt-2">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
                   <VisaStatusPill group={g} />
+                  {g.b2b ? <Chip tone={g.pack_path ? "neutral" : "warning"}>{g.pack_path ? "Partner PDF filed" : "Pack not uploaded"}</Chip> : <DocsBadge count={g.complete} total={g.pax} />}
                 </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <Link href={`/travel?date=${g.travel_date}`} className="text-xs font-medium text-mr-body hover:text-mr-ink hover:underline">
+                <div className="mt-3 flex items-center justify-between border-t border-mr-line pt-3">
+                  <Link href={`/travel?date=${g.travel_date}`} className="text-sm font-semibold text-mr-ink hover:underline">
                     Open group
                   </Link>
                   {g.b2b ? (
@@ -453,7 +436,7 @@ export default async function DashboardPage() {
                 </div>
       {completedGroups.length > 0 && (
         <Section id="completed-groups" title="Travel completed" icon={<CheckCircle2 />} hint={`${completedPax} traveller${completedPax === 1 ? "" : "s"} back in the last 30 days`} link={{ href: "/travel/travellers?status=travelled", label: "All travelled" }}>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {completedGroups.map((g) => (
               <li key={g.id} className="rounded-lg border border-mr-success/30 bg-mr-success/5 p-4">
                 <div className="flex items-start justify-between gap-2">

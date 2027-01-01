@@ -60,7 +60,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Travel groups" description="Each group has a travel window and a code. Codes are unique per start date, so G01 can exist on every date." actions={<GroupsToolbar />} />
+      <PageHeader title="All groups" actions={<GroupsToolbar />} />
       <Suspense>
         <div className="mb-4">
           <SearchParamInput placeholder="Search date (2026-10-15), code or label" className="md:w-80" />

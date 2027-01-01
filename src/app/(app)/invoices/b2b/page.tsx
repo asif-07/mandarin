@@ -91,7 +91,7 @@ export default async function B2bInvoicesPage({ searchParams }: { searchParams: 
     <>
       <PageHeader
         title="B2B invoices"
-        description="Every invoice raised to a partner: through the group's partner code or billed to the partner by name. Billed, received and remaining per partner."
+        description="Billed, received and remaining, per partner."
         actions={
           <>
             <Link href="/invoices" className={buttonVariants({ variant: "outline" })}>

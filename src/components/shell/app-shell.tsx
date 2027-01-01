@@ -47,7 +47,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col md:pl-[240px]">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-mr-line bg-white/85 px-4 backdrop-blur md:h-12 md:px-8">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-mr-line bg-white/85 px-4 backdrop-blur md:hidden">
           <Button
             variant="ghost"
             size="icon"
@@ -64,7 +64,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
             <UserMenu profile={profile} variant="topbar" />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-5 md:px-8 md:py-7">{children}</main>
       </div>
     </div>
   );

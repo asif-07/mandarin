@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileText, FolderArchive, Plane, Ticket, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileText, FolderArchive, Plane, Ticket } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Chip } from "@/components/shared/chip";
 import { WorkflowStatusChip } from "@/components/workflow/status-chip";
@@ -83,7 +83,7 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
   // What to call the group: its label, else the note, else the first traveller (partner packs fall back to partner + pax).
   const notes = g.notes?.trim() || null;
   const firstTraveller = travellers[0]?.full_name ?? null;
-  const title = g.label ?? notes ?? (isB2b ? `${g.partner_code} · ${g.pax_expected ?? pax} pax` : firstTraveller ? `${firstTraveller}${travellers.length > 1 ? ` +${travellers.length - 1}` : ""}` : "No label");
+  const title = g.label ?? notes ?? (isB2b ? `${g.partner_code} pack` : firstTraveller ? `${firstTraveller}${travellers.length > 1 ? ` +${travellers.length - 1}` : ""}` : "No label");
   const subtitle = g.label && notes ? notes : null;
 
   return (
@@ -112,7 +112,7 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
               )}
             </div>
             <p className="tnum mt-0.5 truncate text-xs text-mr-body">
-              {formatDateRange(g.travel_date, g.travel_end_date)} · <span className="font-mono">{g.group_ref ?? groupRef(g)}</span>
+              {formatDateRange(g.travel_date, g.travel_end_date)} · {pax} pax · <span className="font-mono">{g.group_ref ?? groupRef(g)}</span>
             </p>
             <p className="truncate text-xs text-mr-muted">
               {g.entry_port && g.exit_port ? `In ${g.entry_port} · Out ${g.exit_port}` : "Ports not set"}
@@ -149,7 +149,6 @@ export function GroupCard({ g, balances, partnerHasLogo, defaultOpen = false, ex
         {/* Row 2: the four things that matter, plus what is outstanding */}
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Chip tone={TIMING_TONE[timing.tone]} icon={<Plane />}>{timing.text}</Chip>
-          <Chip tone="neutral" icon={<Users />}>{pax} pax</Chip>
           {!isB2b && (
             <Chip tone={travellers.length && complete === travellers.length ? "success" : "warning"} icon={<FileText />}>
               Docs {complete}/{travellers.length}

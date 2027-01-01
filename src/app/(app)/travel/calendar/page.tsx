@@ -40,7 +40,7 @@ export default async function TravelCalendarPage({ searchParams }: { searchParam
     <>
       <PageHeader
         title="Travel calendar"
-        description="Travellers departing and groups starting per day. Dark chips are B2B partner groups."
+        description="Groups starting and travellers departing, per day."
         actions={
           <div className="flex items-center gap-2">
             <Link href={`/travel/calendar?month=${prevMonth}`} className={buttonVariants({ variant: "outline", size: "icon" })} aria-label="Previous month">

@@ -95,9 +95,8 @@ export function ArrivalActions({ a }: { a: ArrivalRequestRow }) {
 }
 
 export function ArrivalsLinkButton({ className }: { className?: string }) {
-  const url = typeof window !== "undefined" ? `${window.location.origin}/arrivals` : "/arrivals";
   return (
-    <Button type="button" variant="outline" className={className} onClick={() => navigator.clipboard.writeText(url).then(() => toast.success("Arrival details link copied: share it with any travel agent")).catch(() => toast.error("Copy failed"))} title={url}>
+    <Button type="button" variant="outline" className={className} onClick={() => navigator.clipboard.writeText(`${window.location.origin}/arrivals`).then(() => toast.success("Arrival details link copied: share it with any travel agent")).catch(() => toast.error("Copy failed"))}>
       <Copy /> Copy arrival details link
     </Button>
   );

@@ -87,7 +87,7 @@ export function KanbanBoard({ leads: initial }: { leads: KanbanLead[] }) {
 
   return (
     <>
-      <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext id="leads-board" sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
           {KANBAN_STATUSES.map((status) => (
             <Column key={status} status={status} leads={byStatus.get(status) ?? []} />

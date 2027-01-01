@@ -29,7 +29,7 @@ export default async function ArrivalsInboxPage({ searchParams }: { searchParams
 
   return (
     <>
-      <PageHeader title="Hong Kong group arrivals" description="Arrival details sent by travel agents through the public link. Reply with the transfer arrangement; attach same-day arrivals to one group." actions={<ArrivalsLinkButton />} />
+      <PageHeader title="Arrivals" description="Hong Kong arrival details sent by travel agents through the public link." actions={<ArrivalsLinkButton />} />
       <div className="mb-4 flex flex-wrap gap-1 text-xs">
         <Link href={q({ scope: undefined })} className={`rounded-md px-2 py-1 ${scope === "upcoming" ? "bg-mr-ink text-white" : "bg-mr-surface text-mr-body hover:text-mr-ink"}`}>
           Upcoming

@@ -4,13 +4,6 @@ import { cn } from "@/lib/utils";
 
 export type StatTone = "ink" | "red" | "success" | "warning" | "neutral";
 
-const ACCENT: Record<StatTone, string> = {
-  ink: "bg-mr-ink",
-  red: "bg-mr-red",
-  success: "bg-mr-success",
-  warning: "bg-mr-warning",
-  neutral: "bg-mr-line",
-};
 const VALUE: Record<StatTone, string> = {
   ink: "text-mr-ink",
   red: "text-mr-red",
@@ -20,25 +13,23 @@ const VALUE: Record<StatTone, string> = {
 };
 
 /**
- * One number with a label and a hint. A coloured bar on the left carries the
- * meaning (red = needs action, amber = pending, green = clear) so a row of
- * tiles reads at a glance. Pass `href` to make the whole tile a link.
+ * One figure in the summary strip: the number, then its label and a short
+ * hint. The number's colour carries the meaning (red = needs action, amber =
+ * pending, green = clear). Pass `href` to make the cell a link.
  */
-export function StatCard({ label, value, hint, tone = "ink", href, icon, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: StatTone; href?: string; icon?: ReactNode; className?: string }) {
+export function StatCard({ label, value, hint, tone = "ink", href, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: StatTone; href?: string; icon?: ReactNode; className?: string }) {
   const body = (
     <>
-      <span className={cn("absolute inset-y-0 left-0 w-1", ACCENT[tone])} aria-hidden />
-      <div className="flex items-start justify-between gap-2">
-        <p className="micro-label truncate">{label}</p>
-        {icon && <span className="text-mr-muted [&>svg]:size-4">{icon}</span>}
-      </div>
-      <p className={cn("tnum mt-2 truncate font-heading text-2xl font-extrabold leading-none tracking-[-0.03em] sm:text-[28px]", VALUE[tone])}>{value}</p>
-      {hint && <p className="mt-1.5 truncate text-xs text-mr-muted">{hint}</p>}
+      <span className={cn("tnum shrink-0 font-heading text-[22px] font-extrabold leading-none tracking-[-0.03em]", VALUE[tone])}>{value}</span>
+      <span className="min-w-0">
+        <span className="micro-label block truncate">{label}</span>
+        {hint && <span className="block truncate text-xs leading-tight text-mr-muted">{hint}</span>}
+      </span>
     </>
   );
-  const base = cn("relative block min-w-0 overflow-hidden rounded-xl border border-mr-line bg-white py-3.5 pl-4 pr-3 shadow-card", className);
+  const base = cn("flex min-w-0 items-center gap-3 border-b border-r border-mr-line px-4 py-2.5", className);
   return href ? (
-    <Link href={href} className={cn(base, "transition-[border-color,transform] hover:-translate-y-px hover:border-mr-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mr-ink")}>
+    <Link href={href} className={cn(base, "transition-colors hover:bg-mr-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mr-ink")}>
       {body}
     </Link>
   ) : (
@@ -46,8 +37,12 @@ export function StatCard({ label, value, hint, tone = "ink", href, icon, classNa
   );
 }
 
-/** Responsive row of stat tiles: 2 on phones, 3 on tablets, up to `cols` on wide screens. */
+/** The summary strip: one slim card of figures, 2 across on phones, 3 on tablets, up to `cols` on wide screens. */
 export function StatGrid({ children, cols = 4, className }: { children: ReactNode; cols?: 3 | 4 | 5 | 6; className?: string }) {
   const wide = { 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" }[cols];
-  return <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3", wide, className)}>{children}</div>;
+  return (
+    <div className={cn("overflow-hidden rounded-xl border border-mr-line bg-white shadow-card", className)}>
+      <div className={cn("-mb-px -mr-px grid grid-cols-2 sm:grid-cols-3", wide)}>{children}</div>
+    </div>
+  );
 }

@@ -12,32 +12,23 @@ export const COMPANY = {
 
 export const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: "LayoutDashboard", adminOnly: false },
+  { href: "/leads", label: "Leads", icon: "Users", adminOnly: false },
   { href: "/visa", label: "Visa applications", icon: "FileCheck2", adminOnly: false },
   { href: "/shanghai-visa", label: "Shanghai Visa", icon: "Stamp", adminOnly: false },
   {
     href: "/travel",
-    label: "Travel",
+    label: "Groups",
     icon: "Plane",
     adminOnly: false,
     children: [
-      { href: "/travel", label: "By group", exact: true },
-      { href: "/travel/travellers", label: "By traveller" },
-      { href: "/travel/calendar", label: "Calendar" },
-      { href: "/travel/groups", label: "Groups" },
-      { href: "/travel/packages", label: "Packages" },
-    ],
-  },
-  {
-    href: "/travel/b2b",
-    label: "B2B partners",
-    icon: "Building2",
-    adminOnly: false,
-    children: [
+      { href: "/travel", label: "By date", exact: true },
+      { href: "/travel/groups", label: "All groups" },
       { href: "/travel/b2b", label: "Partner groups" },
-      { href: "/travel/workflow", label: "Workflow" },
-      { href: "/travel/arrivals", label: "Arrivals" },
+      { href: "/travel/workflow", label: "Visa workflow" },
+      { href: "/travel/calendar", label: "Calendar" },
     ],
   },
+  { href: "/travel/travellers", label: "Travellers", icon: "Contact", adminOnly: false },
   {
     href: "/travel/transfers",
     label: "Operations",
@@ -46,6 +37,7 @@ export const NAV_ITEMS = [
     children: [
       { href: "/travel/transfers", label: "Transfers" },
       { href: "/travel/movements", label: "Entry / Exit" },
+      { href: "/travel/arrivals", label: "Arrivals" },
     ],
   },
   {
@@ -58,7 +50,6 @@ export const NAV_ITEMS = [
       { href: "/invoices/b2b", label: "B2B invoices" },
     ],
   },
-  { href: "/leads", label: "Leads", icon: "Users", adminOnly: false },
   { href: "/accounts", label: "Accounts", icon: "Wallet", adminOnly: true },
   { href: "/settings", label: "Settings", icon: "Settings", adminOnly: false },
 ] as const;

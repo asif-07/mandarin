@@ -109,11 +109,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      {count && !showMoney ? (
-        <StatGrid cols={4} className="mb-5">
-          <StatCard label="Invoices" value={count} hint={hasFilters ? "matching the filters" : "all time"} tone="ink" />
-        </StatGrid>
-      ) : count ? (
+      {count && showMoney ? (
         <StatGrid cols={4} className="mb-5">
           <StatCard label="Invoices" value={count} hint={hasFilters ? "matching the filters" : "all time"} tone="ink" />
           <StatCard label="Billed" value={billed.size ? money(billed) : "0"} hint="issued and paid" tone="ink" />

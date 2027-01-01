@@ -7,13 +7,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { EmptyState } from "@/components/shell/empty-state";
 import { B2bUploadButton, ReplaceB2bPackButton } from "@/components/travel/b2b-upload";
 import { PartnersButton } from "@/components/travel/partner-logos";
-import { ArrivalsLinkButton } from "@/components/arrivals/arrival-admin";
 import { countNewArrivals } from "@/lib/arrivals/server";
 import { GroupCard } from "@/components/travel/group-card";
 import { StatCard, StatGrid } from "@/components/shared/stat-card";
 import { groupIssues, groupPax } from "@/lib/queries/group-status";
 import { BUCKETS } from "@/lib/constants";
 import { SearchParamInput } from "@/components/shared/url-filters";
+import { SegmentedTabs } from "@/components/visa/segmented-tabs";
+import { Pagination } from "@/components/shared/pagination";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { canSeeMoney } from "@/lib/roles";
@@ -21,7 +22,7 @@ import { formatDateTime, todayISO } from "@/lib/format";
 
 export const metadata: Metadata = { title: "B2B groups" };
 
-export default async function B2bGroupsPage({ searchParams }: { searchParams: Promise<{ q?: string; all?: string }> }) {
+export default async function B2bGroupsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string; page?: string }> }) {
   const sp = await searchParams;
   const supabase = await createClient();
   const showMoney = canSeeMoney((await getCurrentProfile())?.profile);
@@ -68,50 +69,68 @@ export default async function B2bGroupsPage({ searchParams }: { searchParams: Pr
   };
 
   const newArrivals = await countNewArrivals();
-  const byPartner = new Map<string, number>();
-  groups.forEach((g) => byPartner.set(g.partner_code ?? "?", (byPartner.get(g.partner_code ?? "?") ?? 0) + 1));
+  // One screenful at a time: what is travelling or still to travel by default, finished groups a page at a time. A search looks through everything.
+  const PER_PAGE = 24;
+  const open = groups.filter((g) => g.travel_end_date >= today);
+  const past = groups.filter((g) => g.travel_end_date < today);
+  const view = sp.q ? "search" : sp.view === "past" ? "past" : "all";
+  const pool = view === "search" ? groups : view === "past" ? past : open;
+  const page = Math.min(Math.max(1, Number(sp.page) || 1), Math.max(1, Math.ceil(pool.length / PER_PAGE)));
+  const shown = pool.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
   return (
     <>
       <PageHeader
-        title="B2B partner groups"
-        description="Packs compiled by partner agencies, plus our own groups that belong to a partner. Upload a partner's PDF with their code and it is filed under the next free group number for that date."
+        title="Partner groups"
+        description={`${stats.groups} groups · ${stats.pax} pax · ${partners.length} partners`}
         actions={
           <>
-            <Link href="/travel/arrivals" className={buttonVariants({ variant: newArrivals ? "default" : "outline" })}>
-              <PlaneLanding /> Arrivals{newArrivals ? ` · ${newArrivals} new` : ""}
-            </Link>
-            <ArrivalsLinkButton />
+            {newArrivals > 0 && (
+              <Link href="/travel/arrivals" className={buttonVariants({ variant: "outline" })}>
+                <PlaneLanding /> {newArrivals} new arrival{newArrivals === 1 ? "" : "s"}
+              </Link>
+            )}
             <PartnersButton partners={partners} />
             <B2bUploadButton />
           </>
         }
       />
       <Suspense>
-        <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <SearchParamInput placeholder="Search partner, code or label" className="md:w-80" />
-          {byPartner.size > 0 && <span className="text-xs text-mr-muted">{[...byPartner.entries()].map(([p, n]) => `${p} ${n}`).join(" · ")}</span>}
+          {!sp.q && (
+            <SegmentedTabs
+              active={view}
+              tabs={[
+                { value: "all", label: "Current and upcoming", count: open.length },
+                { value: "past", label: "Past", count: past.length, tone: "muted" },
+              ]}
+            />
+          )}
         </div>
       </Suspense>
 
       {!error && groups.length > 0 && (
-        <StatGrid cols={6} className="mb-6">
-          <StatCard label="Partner groups" value={stats.groups} hint={`${stats.pax} pax`} tone="ink" />
-          <StatCard label="Upcoming" value={stats.upcoming} hint="still to travel" tone="neutral" />
+        <StatGrid cols={4} className="mb-5">
+          <StatCard label="Upcoming" value={stats.upcoming} hint="still to travel" tone="ink" />
           <StatCard label="Pack missing" value={stats.noPack} hint="no partner PDF yet" tone={stats.noPack ? "red" : "success"} />
           <StatCard label="Unbilled" value={stats.unbilled} hint="no invoice yet" tone={stats.unbilled ? "warning" : "success"} />
           <StatCard label="Unpaid" value={stats.unpaid} hint="invoice balance due" tone={stats.unpaid ? "warning" : "success"} />
-          <StatCard label="Partners" value={partners.length} hint={`${partners.filter((p) => p.logo_path).length} with a logo`} tone="neutral" />
         </StatGrid>
       )}
 
       {error ? (
         <p className="text-sm text-mr-red">Could not load groups: {error.message}</p>
-      ) : groups.length === 0 ? (
-        <EmptyState icon={Building2} title={sp.q ? "No partner groups match." : "No partner packs yet. Upload the first one with its code."} action={!sp.q && <B2bUploadButton />} />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          icon={Building2}
+          title={sp.q ? "No partner groups match." : groups.length === 0 ? "No partner packs yet. Upload the first one with its code." : view === "past" ? "No past partner groups." : "No partner group is travelling or still to travel. Past groups are under Past."}
+          action={!sp.q && <B2bUploadButton />}
+        />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {groups.map((g) => (
+        <>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {shown.map((g) => (
             <GroupCard
               key={g.id}
               g={{ ...g, workflow: { ...g, arrival_flight_time: g.arrival_flight_time ? String(g.arrival_flight_time) : null, departure_flight_time: g.departure_flight_time ? String(g.departure_flight_time) : null } }}
@@ -148,6 +167,10 @@ export default async function B2bGroupsPage({ searchParams }: { searchParams: Pr
             />
           ))}
         </div>
+        <Suspense>
+          <Pagination page={page} total={pool.length} pageSize={PER_PAGE} />
+        </Suspense>
+        </>
       )}
     </>
   );
