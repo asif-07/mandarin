@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isValidPhoneNumber } from "libphonenumber-js";
-import { ACCEPTED_UPLOAD_TYPES, DOC_TYPES, MAX_UPLOAD_BYTES, PACKAGE_TIERS, TRAVELLER_STATUSES, TRANSIT_LOCATIONS, tierHasHotel, tierHasTransit, tierNeedsStars } from "@/lib/constants";
+import { ACCEPTED_UPLOAD_TYPES, DOC_TYPES, GROUP_DOC_TYPES, MAX_UPLOAD_BYTES, PACKAGE_TIERS, TRAVELLER_STATUSES, TRANSIT_LOCATIONS, tierHasHotel, tierHasTransit, tierNeedsStars } from "@/lib/constants";
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
 const optionalDate = z
@@ -229,6 +229,10 @@ export const registerDocumentSchema = z.object({
   file_size: z.number().int().min(1).max(MAX_UPLOAD_BYTES, "File is larger than 15 MB"),
 });
 export type RegisterDocumentInput = z.input<typeof registerDocumentSchema>;
+/** A file for the whole group. Its kinds are not the per-traveller ones: the itinerary exists only here. */
+export const registerGroupDocumentSchema = registerDocumentSchema.extend({
+  doc_type: z.enum(GROUP_DOC_TYPES.map((d) => d.value) as [string, ...string[]], { error: "This kind of file cannot be a group file" }),
+});
 
 /** Client-side pre-check so users get an immediate, clear error. */
 export function checkUploadFile(file: File): { ok: true; mime: string } | { ok: false; error: string } {

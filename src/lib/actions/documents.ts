@@ -3,10 +3,10 @@
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
-import { registerDocumentSchema, type RegisterDocumentInput } from "@/lib/validation/travel";
+import { registerDocumentSchema, registerGroupDocumentSchema, type RegisterDocumentInput } from "@/lib/validation/travel";
 import { reconcileDocumentStatus, revalidateTraveller } from "@/lib/actions/travellers";
 import { errorMessage, fail, ok, type ActionResult } from "@/lib/result";
-import { BUCKETS, DOC_TYPES, GROUP_DOC_TYPES } from "@/lib/constants";
+import { BUCKETS, DOC_TYPES } from "@/lib/constants";
 
 export type RegisteredDocument = {
   id: string;
@@ -32,7 +32,10 @@ export async function registerDocument(
 ): Promise<ActionResult<{ document: RegisteredDocument; newStatus: string | null }>> {
   const profile = await requireProfile();
   const parsed = registerDocumentSchema.safeParse(input);
-  if (!parsed.success) return fail("Please fix the highlighted fields", z.flattenError(parsed.error).fieldErrors);
+  if (!parsed.success) {
+    const errors = z.flattenError(parsed.error).fieldErrors;
+    return fail(Object.values(errors).flat()[0] ?? "This file cannot be uploaded", errors);
+  }
   const supabase = await createClient();
 
   const { data: traveller } = await supabase.from("travellers").select("id").eq("id", travellerId).maybeSingle();
@@ -161,9 +164,12 @@ async function reconcileGroupTravellers(supabase: Awaited<ReturnType<typeof crea
  */
 export async function registerGroupDocument(groupId: string, input: RegisterDocumentInput): Promise<ActionResult<{ document: GroupDocument }>> {
   const profile = await requireProfile();
-  const parsed = registerDocumentSchema.safeParse(input);
-  if (!parsed.success) return fail("Please fix the highlighted fields", z.flattenError(parsed.error).fieldErrors);
-  if (!GROUP_DOC_TYPES.some((d) => d.value === parsed.data.doc_type)) return fail("Only flight ticket and hotel booking can be group documents");
+  const parsed = registerGroupDocumentSchema.safeParse(input);
+  if (!parsed.success) {
+    // Say what is wrong with the file: there is no form here with fields to highlight.
+    const errors = z.flattenError(parsed.error).fieldErrors;
+    return fail(Object.values(errors).flat()[0] ?? "This file cannot be uploaded", errors);
+  }
   const supabase = await createClient();
   const { data: group } = await supabase.from("travel_groups").select("id").eq("id", groupId).maybeSingle();
   if (!group) return fail("Group not found");
