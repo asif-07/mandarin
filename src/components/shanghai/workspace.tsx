@@ -7,7 +7,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CircleAlert, Eye, Fi
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { registerDocument, registerGroupDocument } from "@/lib/actions/documents";
-import { addShanghaiApplicant, pinShanghaiGroup, removeShanghaiApplicant, updateShanghaiApplicant, updateShanghaiGroup, type ApplicantDetails } from "@/lib/actions/shanghai";
+import { addShanghaiApplicant, noteShanghaiScanUnread, pinShanghaiGroup, removeShanghaiApplicant, updateShanghaiApplicant, updateShanghaiGroup, type ApplicantDetails } from "@/lib/actions/shanghai";
 import { moveVisaApplicant } from "@/lib/actions/visa-pack";
 import { canReadLocally, fetchStoredImage, readPassportMrz } from "@/components/apply/passport-ocr";
 import { nationalityLabel, type MrzResult } from "@/lib/apply/mrz";
@@ -66,6 +66,8 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
   const [queue, setQueue] = useState<{ name: string; state: "wait" | "work" | "done" | "fail"; note: string }[]>([]);
   const [running, setRunning] = useState(false);
   const [reading, setReading] = useState(false);
+  /** What the reader is doing right now, shown on the button so a wait is never a bare spinner. */
+  const [readStep, setReadStep] = useState("");
   const [over, setOver] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState({ given: "", surname: "" });
@@ -104,27 +106,35 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
   }
 
   /** Read the passport already on file and fill the row from it. What the passport says wins over what is in the row. */
-  async function fillFromScan(a: WsApplicant): Promise<"filled" | "check" | "unread" | "failed"> {
+  async function fillFromScan(a: WsApplicant, onStep: (label: string) => void): Promise<"filled" | "check" | "cut" | "unread" | "failed"> {
     const doc = a.docs.find((d) => d.type === "passport");
     if (!doc?.url) return "unread";
-    const m = await readPassportMrz(await fetchStoredImage(doc.url));
-    if (!m) return "unread";
+    onStep("Opening the scan");
+    const trace: string[] = [];
+    const m = await readPassportMrz(await fetchStoredImage(doc.url), onStep, trace);
+    if (!m) {
+      // Keep what the reader saw, so a scan that will not read can be looked into without asking for the file again.
+      await noteShanghaiScanUnread(group.id, a.id, trace).catch(() => null);
+      return "unread";
+    }
     const read = fromMrz(m);
     const merged = Object.fromEntries((Object.keys(BLANK) as (keyof ApplicantDetails)[]).map((k) => [k, read[k] || a[k]])) as ApplicantDetails;
     const upd = await updateShanghaiApplicant(group.id, a.id, merged, { ...m, read_at: new Date().toISOString() });
     if (!upd.ok) throw new Error(upd.error);
-    return m.valid ? "filled" : "check";
+    return !m.valid ? "check" : m.name_cut ? "cut" : "filled";
   }
 
   async function readRows(rows: WsApplicant[]) {
     if (!rows.length || reading) return;
     setReading(true);
-    const tally = { filled: 0, check: 0, unread: 0, failed: 0 };
+    const tally = { filled: 0, check: 0, cut: 0, unread: 0, failed: 0 };
     let lastError = "";
-    for (const a of rows) {
+    for (const [i, a] of rows.entries()) {
+      const count = rows.length > 1 ? `${i + 1} of ${rows.length} · ` : "";
       mark(`${a.id}:read`, true);
+      setReadStep(`${count}Opening the scan`);
       try {
-        tally[await fillFromScan(a)]++;
+        tally[await fillFromScan(a, (label) => setReadStep(`${count}${label}`))]++;
       } catch (e) {
         tally.failed++;
         lastError = e instanceof Error ? e.message : "unknown error";
@@ -133,8 +143,10 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
       }
     }
     setReading(false);
+    setReadStep("");
     refresh();
-    const done = tally.filled + tally.check;
+    const done = tally.filled + tally.check + tally.cut;
+    if (tally.cut) toast.message(`${tally.cut === 1 ? "One long name is" : `${tally.cut} long names are`} cut short in the passport’s machine lines. Compare the name with the one printed on the passport and complete it.`);
     if (done) toast.success(`${done} passport${done === 1 ? "" : "s"} read and filled in${tally.check ? `. Check ${tally.check === done ? "the details" : `${tally.check} of them`}: the scan was not fully clear` : ""}`);
     if (tally.unread) toast.message(`${tally.unread} passport${tally.unread === 1 ? "" : "s"} could not be read: the two lines of letters and “<<<” at the bottom of the photo page were not found. Type the details, or replace the scan with a clearer one.`);
     if (tally.failed) toast.error(`Reading failed for ${tally.failed}: ${lastError}`);
@@ -166,11 +178,17 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
       try {
         if (!checkUploadFile(f).ok) throw new Error("Only PDF, JPG, PNG or HEIC up to 15 MB");
         setQ(i, { state: "work", note: "Reading the passport" });
-        const m = canReadLocally(f) ? await readPassportMrz(f, (label) => setQ(i, { note: label })).catch(() => null) : null;
+        const trace: string[] = [];
+        const m = canReadLocally(f)
+          ? await readPassportMrz(f, (label) => setQ(i, { note: label }), trace).catch((e) => {
+              trace.push(`error: ${e instanceof Error ? e.message : String(e)}`);
+              return null;
+            })
+          : null;
         let id = m?.passport_number ? known.get(m.passport_number) : undefined;
         if (!id) {
           setQ(i, { note: "Adding the applicant" });
-          const res = await addShanghaiApplicant(group.id, m ? fromMrz(m) : { ...BLANK, given_name: nameFromFile(f.name) }, m ? { ...m, read_at: new Date().toISOString() } : null);
+          const res = await addShanghaiApplicant(group.id, m ? fromMrz(m) : { ...BLANK, given_name: nameFromFile(f.name) }, m ? { ...m, read_at: new Date().toISOString() } : trace.length ? { unread_at: new Date().toISOString(), trace: trace.slice(0, 16).map((l) => l.slice(0, 220)) } : null);
           if (!res.ok) throw new Error(res.error);
           id = res.data.id;
           if (m?.passport_number) known.set(m.passport_number, id);
@@ -178,7 +196,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
         setQ(i, { note: "Saving the scan" });
         const reg = await registerDocument(id, await putFile(id, "passport", f));
         if (!reg.ok) throw new Error(reg.error);
-        setQ(i, { state: "done", note: m ? `${m.surname} ${m.given_names}${m.valid ? "" : " · check the details"}` : "Added · could not be read, type the details" });
+        setQ(i, { state: "done", note: m ? `${m.surname} ${m.given_names}${!m.valid ? " · check the details" : m.name_cut ? " · long name, complete it from the passport" : ""}` : "Added · could not be read, type the details" });
       } catch (e) {
         setQ(i, { state: "fail", note: e instanceof Error ? e.message : "Failed" });
       }
@@ -263,7 +281,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
               </div>
               {unread.length > 0 && (
                 <button type="button" className="sv-btn sv-btn--sm sv-btn--ink" disabled={reading || running} onClick={() => void readRows(unread)}>
-                  {reading ? <Loader2 className="sv-spin" /> : <ScanLine />} {reading ? "Reading…" : `Read ${unread.length} passport${unread.length === 1 ? "" : "s"}`}
+                  {reading ? <Loader2 className="sv-spin" /> : <ScanLine />} {reading ? readStep || "Reading…" : `Read ${unread.length} passport${unread.length === 1 ? "" : "s"}`}
                 </button>
               )}
             </div>
@@ -308,7 +326,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
                       )}
                       {canFillFromScan(a) && (
                         <button type="button" className="sv-btn sv-btn--sm mt-2" disabled={reading || running} onClick={() => void readRows([a])}>
-                          {busy[`${a.id}:read`] ? <Loader2 className="sv-spin" /> : <ScanLine />} {busy[`${a.id}:read`] ? "Reading the passport…" : "Fill from the passport"}
+                          {busy[`${a.id}:read`] ? <Loader2 className="sv-spin" /> : <ScanLine />} {busy[`${a.id}:read`] ? readStep.replace(/^\d+ of \d+ · /, "") || "Reading the passport…" : "Fill from the passport"}
                         </button>
                       )}
                     </div>

@@ -21,6 +21,8 @@ export type MrzResult = {
   checks: { number: boolean; dob: boolean; expiry: boolean; composite: boolean };
   /** True when every check digit matched: safe to fill the form without a warning. */
   valid: boolean;
+  /** True when the name fills its line to the last position: a long name is cut short there, so compare it with the printed name. */
+  name_cut: boolean;
   lines: [string, string];
 };
 
@@ -37,6 +39,9 @@ export function checkDigit(s: string): number {
   for (let i = 0; i < s.length; i++) sum += charValue(s[i]!) * WEIGHTS[i % 3]!;
   return sum % 10;
 }
+
+/** One letter and seven digits, then the filler that pads the field to nine. */
+const INDIAN_NUMBER = /^[A-Z][0-9]{7}<$/;
 
 /** OCR fixes for a field that must be digits only. */
 function toDigits(s: string): string {
@@ -101,9 +106,17 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
   const surname = cleanName(toAlpha(surnameRaw ?? ""));
   const given = cleanName(toAlpha(givenRaw));
 
-  const numberRaw = l2.slice(0, 9);
+  let numberRaw = l2.slice(0, 9);
   const numberCheck = toDigits(l2[9] ?? "");
   const nationality = toAlpha(l2.slice(10, 13)).replace(/</g, "");
+  // The check digit cannot tell some look-alikes apart (6 and G, 8 and S, 1 and L weigh the same in it).
+  // An Indian passport number is always one letter and seven digits, so there the shape settles it.
+  const indian = issuing === "IND" || nationality === "IND";
+  if (indian && !INDIAN_NUMBER.test(numberRaw)) {
+    const bare = numberRaw.replace(/</g, "");
+    const shaped = (toAlpha(bare.slice(0, 1)) + toDigits(bare.slice(1))).padEnd(9, "<");
+    if (INDIAN_NUMBER.test(shaped)) numberRaw = shaped;
+  }
   const dobRaw = toDigits(l2.slice(13, 19));
   const dobCheck = toDigits(l2[19] ?? "");
   const sexRaw = l2[20] ?? "<";
@@ -116,7 +129,7 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
   // Passport numbers mix letters and digits: keep the read as-is, strip filler.
   const number = numberRaw.replace(/</g, "");
   const checks = {
-    number: String(checkDigit(numberRaw)) === numberCheck,
+    number: String(checkDigit(numberRaw)) === numberCheck && (!indian || INDIAN_NUMBER.test(numberRaw)),
     dob: String(checkDigit(dobRaw)) === dobCheck,
     expiry: String(checkDigit(expiryRaw)) === expiryCheck,
     composite: String(checkDigit(numberRaw + numberCheck + dobRaw + dobCheck + expiryRaw + expiryCheck + personal + personalCheck)) === compositeCheck,
@@ -136,6 +149,7 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
     expiry: yymmdd(expiryRaw, "expiry"),
     checks,
     valid: checks.number && checks.dob && checks.expiry,
+    name_cut: l1[43] !== "<",
     lines: [l1, l2],
   };
 }

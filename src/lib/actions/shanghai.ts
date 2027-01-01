@@ -74,6 +74,24 @@ function applicantPatch(d: ApplicantDetails): Database["public"]["Tables"]["trav
   return { given_name: given, surname, full_name: [given, surname].filter(Boolean).join(" "), sex, date_of_birth: d.date_of_birth || null, nationality: clean(d.nationality, 60), passport_number: number, passport_expiry: d.passport_expiry || null };
 }
 
+/**
+ * Keep a short record of a passport scan that could not be read (what the
+ * reader saw on each try), so the cause can be found without asking for the
+ * file again. Never replaces the record of a successful read.
+ */
+export async function noteShanghaiScanUnread(groupId: string, travellerId: string, trace: string[]): Promise<ActionResult<null>> {
+  await requireProfile();
+  const supabase = await createClient();
+  const { data: row } = await supabase.from("travellers").select("passport_ocr").eq("id", travellerId).eq("travel_group_id", groupId).maybeSingle();
+  if (!row) return fail("Applicant not found");
+  const had = row.passport_ocr as { passport_number?: unknown } | null;
+  if (had && typeof had === "object" && had.passport_number) return ok(null);
+  const lines = trace.slice(0, 16).map((l) => String(l).slice(0, 220));
+  const { error } = await supabase.from("travellers").update({ passport_ocr: { unread_at: new Date().toISOString(), trace: lines } as Json }).eq("id", travellerId).eq("travel_group_id", groupId);
+  if (error) return fail(errorMessage(error, "Could not save"));
+  return ok(null);
+}
+
 /** Add an applicant at the end of the group's visa list (the number is fixed from then on). */
 export async function addShanghaiApplicant(groupId: string, details: ApplicantDetails, passportOcr?: Record<string, unknown> | null): Promise<ActionResult<{ id: string; n: number }>> {
   await requireProfile();

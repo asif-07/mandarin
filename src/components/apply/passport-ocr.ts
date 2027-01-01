@@ -11,7 +11,14 @@ import type { Block, Line, Worker } from "tesseract.js";
  */
 export type OcrProgress = (label: string, pct: number) => void;
 
-let workerPromise: Promise<Worker> | null = null;
+/**
+ * Two kinds of reading data. "mrz" is trained on the passport typeface
+ * (OCR-B) and its "<" fillers, which general English data misreads as K, L or
+ * C; it is served from this site (public/ocr). "eng" reads ordinary print,
+ * such as a PAN card, and comes from the tesseract.js CDN.
+ */
+type Reader = "mrz" | "eng";
+const workers: Partial<Record<Reader, Promise<Worker>>> = {};
 let progressSink: OcrProgress | null = null;
 
 function describe(m: { status?: string; progress?: number }): string | null {
@@ -23,7 +30,7 @@ function describe(m: { status?: string; progress?: number }): string | null {
     case "initializing api":
       return "Starting reader";
     case "loading language traineddata":
-      return `Downloading language data${pct !== null ? ` ${pct}%` : ""}`;
+      return `Downloading reading data${pct !== null ? ` ${pct}%` : ""}`;
     case "recognizing text":
       return `Reading${pct !== null ? ` ${pct}%` : ""}`;
     default:
@@ -31,15 +38,17 @@ function describe(m: { status?: string; progress?: number }): string | null {
   }
 }
 
-async function getWorker(onProgress?: OcrProgress): Promise<Worker> {
+async function getWorker(kind: Reader, onProgress?: OcrProgress): Promise<Worker> {
   progressSink = onProgress ?? null;
-  if (!workerPromise) {
+  if (!workers[kind]) {
     onProgress?.("Loading reader", 3);
     // Test hook: a page can point the engine at self-hosted files instead of the CDN.
     const overrides = (globalThis as unknown as { __tesseractOptions?: Record<string, unknown> }).__tesseractOptions ?? {};
-    workerPromise = import("tesseract.js")
+    const own = kind === "mrz" ? { langPath: new URL("/ocr", window.location.origin).href } : {};
+    workers[kind] = import("tesseract.js")
       .then(({ createWorker }) =>
-        createWorker("eng", 1, {
+        createWorker(kind, 1, {
+          ...own,
           ...overrides,
           logger: (m: { status?: string; progress?: number }) => {
             const label = describe(m);
@@ -50,11 +59,11 @@ async function getWorker(onProgress?: OcrProgress): Promise<Worker> {
         }),
       )
       .catch((e) => {
-        workerPromise = null;
+        delete workers[kind];
         throw new Error(`the reader could not be loaded (${e instanceof Error ? e.message : String(e)})`);
       });
   }
-  return workerPromise;
+  return workers[kind]!;
 }
 
 /** Something that can be drawn on a canvas: a decoded photo, or a rendered PDF page. */
@@ -176,20 +185,21 @@ function score(m: MrzResult | null): number {
  * moderate size, and how big they come out depends on how much of the image
  * the passport fills. So the whole page is read at a few widths: one that
  * suits a passport filling the frame, one for a passport on a larger sheet,
- * one for a small copy on a sheet. Each is first evened out for lighting and
- * straightened if the page leans. When the lines are found but a check digit
- * fails, just that strip is read again at the letter sizes the engine is best
- * at. Further PDF pages get one pass each, and a sideways scan is turned as a
- * last resort.
+ * and last one for a small copy on a sheet. Each is first evened out for
+ * lighting and straightened if the page leans. When the lines are found but a
+ * check digit fails, just that strip is read again at the letter sizes the
+ * engine is best at. Further PDF pages get one pass each. When an upright
+ * page shows nothing, it is tried upside down and on each side.
  *
  * The first read whose check digits all match wins; otherwise the best
  * partial read is returned. Null when no MRZ is found; the uploader then
  * types the details. Throws when the engine cannot load or the file cannot
  * be decoded.
  */
-export async function readPassportMrz(src: Blob, onProgress?: OcrProgress): Promise<MrzResult | null> {
+export async function readPassportMrz(src: Blob, onProgress?: OcrProgress, trace?: string[]): Promise<MrzResult | null> {
   onProgress?.("Preparing the scan", 2);
   const { pages, text, pdf } = await rastersFor(src);
+  trace?.push(`${pdf ? "pdf" : "image"}, ${pages.length} page(s), first ${pages[0]?.width ?? 0}x${pages[0]?.height ?? 0}, ${text.trim().length} chars of own text`);
   if (!pages.length) throw new Error("this file format cannot be read here");
   try {
     // A PDF made by software (or already run through a reader) carries the lines as text: exact, and instant.
@@ -201,23 +211,43 @@ export async function readPassportMrz(src: Blob, onProgress?: OcrProgress): Prom
     const first = pages[0]!;
     /** The page drawn `width` pixels wide (never enlarged past 2.2 times its own size), optionally turned, and straightened. */
     const lean = new Map<string, number>();
-    const at = (p: Raster, width: number, quarterTurns: 0 | 1 | 3 = 0) => () => {
-      const across = quarterTurns ? p.height : p.width;
+    let note = "";
+    /** For the record of a failed read: the longest lines the engine saw, so the cause can be found later. */
+    const seen = (text: string) =>
+      text
+        .split(/\r?\n/)
+        .map((l) => normaliseMrzLine(l.replace(/\s+/g, "")))
+        .filter((l) => l.length >= 20)
+        .sort((a, b) => b.length - a.length)
+        .slice(0, 4)
+        .map((l) => l.slice(0, 50))
+        .join(" | ");
+    const at = (p: Raster, width: number, quarterTurns: 0 | 1 | 2 | 3 = 0) => () => {
+      const across = quarterTurns % 2 ? p.height : p.width;
       const page = draw(p, { scale: Math.min(2.2, width / across), quarterTurns });
       const key = `${pages.indexOf(p)}:${quarterTurns}`;
       if (!lean.has(key)) lean.set(key, skewOf(page));
+      note = `page ${pages.indexOf(p) + 1} ${page.width}x${page.height}${quarterTurns ? ` turned ${quarterTurns * 90}` : ""}${lean.get(key) ? ` lean ${lean.get(key)!.toFixed(1)}` : ""}`;
       return straighten(page, lean.get(key)!);
     };
     const FRAME = 1250; // passport fills the image
     const SHEET = 2000; // passport on a sheet, or a photo with some table around it
     const SMALL = 3200; // small copy on a sheet
     // A sheet taller than it is wide is a scan of a page with the passport somewhere on it.
-    const sheet = first.height > first.width * 1.15;
-    const passes = sheet ? [at(first, SHEET), at(first, FRAME), at(first, SMALL)] : [at(first, FRAME), at(first, SHEET), at(first, SMALL)];
-    for (const p of pages.slice(1)) passes.push(at(p, p.height > p.width * 1.15 ? SHEET : FRAME));
-    const turned = pdf ? [at(first, 1700, 1), at(first, 1700, 3)] : [];
+    const tall = (p: Raster) => p.height > p.width * 1.15;
+    const upright = tall(first) ? [at(first, SHEET), at(first, FRAME)] : [at(first, FRAME), at(first, SHEET)];
+    for (const p of pages.slice(1)) upright.push(at(p, tall(p) ? SHEET : FRAME));
+    // Nothing on an upright page: the scan may be upside down or on its side.
+    const turned = [at(first, tall(first) ? SHEET : FRAME, 2), at(first, 1700, 1), at(first, 1700, 3)];
+    const small = at(first, SMALL);
 
-    const worker = await getWorker(onProgress);
+    // The passport-trained data is on this site; if it cannot be fetched, general English data still reads many scans.
+    const worker = await getWorker("mrz", onProgress).catch((e) => {
+      trace?.push(`passport reading data failed (${e instanceof Error ? e.message : String(e)}), using general data`);
+      return getWorker("eng", onProgress);
+    });
+    // Each pass takes a second or two; a file that shows nothing is given up on rather than kept spinning.
+    const deadline = performance.now() + 40_000;
     await worker.setParameters({ tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<", preserve_interword_spaces: "0" });
     let best: MrzResult | null = null;
     let tries = 0;
@@ -231,29 +261,35 @@ export async function readPassportMrz(src: Blob, onProgress?: OcrProgress): Prom
       const page = make();
       const { data } = await worker.recognize(page, {}, { text: true, blocks: true });
       const whole = keep(parseMrzText(data.text ?? ""));
+      trace?.push(`${note}: ${whole ? "read" : seen(data.text ?? "") || "nothing"}`);
       if (whole) return whole;
       // The lines were seen but not read cleanly: read just that strip again, at the letter sizes the engine is best at.
       const zone = mrzZone(data.blocks ?? []);
       if (!zone) return null;
       for (const letter of [32, 26, 40]) {
+        if (performance.now() > deadline) break;
         const { data: close } = await worker.recognize(cut(page, zone, letter / zone.letter));
         const again = keep(parseMrzText(close.text ?? ""));
+        trace?.push(`  strip at ${letter}px: ${again ? "read" : seen(close.text ?? "") || "nothing"}`);
         if (again) return again;
       }
       return null;
     };
-    for (const make of passes) {
-      const ok = await attempt(make);
-      if (ok) {
-        onProgress?.("Done", 100);
-        return ok;
+    const run = async (list: (() => HTMLCanvasElement)[]) => {
+      for (const make of list) {
+        if (performance.now() > deadline) {
+          trace?.push("stopped: time limit");
+          break;
+        }
+        const ok = await attempt(make);
+        if (ok) return ok;
       }
-    }
-    // Nothing at all on an upright page: the scan may be lying on its side.
-    if (!best) {
-      for (const make of turned) {
-        if (await attempt(make)) break;
-      }
+      return null;
+    };
+    const found = (await run(upright)) ?? (best ? null : await run(turned)) ?? (await run([small]));
+    if (found) {
+      onProgress?.("Done", 100);
+      return found;
     }
     onProgress?.("Done", 100);
     return best;
@@ -277,7 +313,7 @@ export async function readPanNumber(src: Blob, onProgress?: OcrProgress): Promis
     const typed = text.trim() ? pick(text) : null;
     if (typed) return typed;
     const canvas = draw(first, { scale: Math.min(2, 2200 / first.width) });
-    const worker = await getWorker(onProgress);
+    const worker = await getWorker("eng", onProgress);
     await worker.setParameters({ tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ", preserve_interword_spaces: "1" });
     onProgress?.("Reading PAN card", 55);
     const { data } = await worker.recognize(canvas);
@@ -333,7 +369,7 @@ function cut(page: HTMLCanvasElement, z: Zone, scale: number): HTMLCanvasElement
   return out;
 }
 
-function draw(src: Raster, opts: { scale: number; crop?: { top: number; bottom: number }; quarterTurns?: 0 | 1 | 3 }): HTMLCanvasElement {
+function draw(src: Raster, opts: { scale: number; crop?: { top: number; bottom: number }; quarterTurns?: 0 | 1 | 2 | 3 }): HTMLCanvasElement {
   const top = Math.floor(src.height * (opts.crop?.top ?? 0));
   const bottom = Math.floor(src.height * (opts.crop?.bottom ?? 1));
   const srcH = Math.max(1, bottom - top);
@@ -341,13 +377,13 @@ function draw(src: Raster, opts: { scale: number; crop?: { top: number; bottom: 
   const h = Math.max(1, Math.round(srcH * opts.scale));
   const turns = opts.quarterTurns ?? 0;
   const canvas = document.createElement("canvas");
-  canvas.width = turns ? h : w;
-  canvas.height = turns ? w : h;
+  canvas.width = turns % 2 ? h : w;
+  canvas.height = turns % 2 ? w : h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   ctx.imageSmoothingQuality = "high";
   if (turns) {
-    // Turn a sideways scan upright: one quarter turn clockwise, or three.
-    ctx.translate(turns === 1 ? h : 0, turns === 1 ? 0 : w);
+    // Turn the scan upright: one, two or three quarter turns clockwise.
+    ctx.translate(turns === 3 ? 0 : turns === 1 ? h : w, turns === 1 ? 0 : turns === 2 ? h : w);
     ctx.rotate((turns * Math.PI) / 2);
   }
   ctx.drawImage(src, 0, top, src.width, srcH, 0, 0, w, h);
