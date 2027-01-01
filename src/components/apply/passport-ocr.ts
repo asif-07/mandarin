@@ -1,6 +1,6 @@
 "use client";
 
-import { normaliseMrzLine, parseMrzText, type MrzResult } from "@/lib/apply/mrz";
+import { looksLikeMrzLine, normaliseMrzLine, parseMrzText, type MrzResult } from "@/lib/apply/mrz";
 import type { Block, Line, Worker } from "tesseract.js";
 
 /**
@@ -174,7 +174,7 @@ export async function fetchStoredImage(url: string): Promise<Blob> {
 
 /** How much of a read can be trusted: one point per matching check digit; zero when it is not even a name and a number. */
 function score(m: MrzResult | null): number {
-  if (!m || m.passport_number.length < 6 || !m.surname) return 0;
+  if (!m || m.passport_number.length < 6) return 0;
   return 1 + Object.values(m.checks).filter(Boolean).length;
 }
 
@@ -189,7 +189,8 @@ function score(m: MrzResult | null): number {
  * lighting and straightened if the page leans. When the lines are found but a
  * check digit fails, just that strip is read again at the letter sizes the
  * engine is best at. Further PDF pages get one pass each. When an upright
- * page shows nothing, it is tried upside down and on each side.
+ * page shows nothing, it is tried upside down and on each side; a page whose
+ * print runs down it is tried on its side first.
  *
  * The first read whose check digits all match wins; otherwise the best
  * partial read is returned. Null when no MRZ is found; the uploader then
@@ -237,9 +238,13 @@ export async function readPassportMrz(src: Blob, onProgress?: OcrProgress, trace
     const tall = (p: Raster) => p.height > p.width * 1.15;
     const upright = tall(first) ? [at(first, SHEET), at(first, FRAME)] : [at(first, FRAME), at(first, SHEET)];
     for (const p of pages.slice(1)) upright.push(at(p, tall(p) ? SHEET : FRAME));
-    // Nothing on an upright page: the scan may be upside down or on its side.
-    const turned = [at(first, tall(first) ? SHEET : FRAME, 2), at(first, 1700, 1), at(first, 1700, 3)];
+    const flipped = [at(first, tall(first) ? SHEET : FRAME, 2)];
+    const sideways = [at(first, 1700, 1), at(first, 1700, 3)];
     const small = at(first, SMALL);
+    // Many scanner apps save the passport lying on its side. Where the print runs down the page, those turns go first.
+    const lying = onItsSide(first);
+    trace?.push(lying ? "print runs down the page: trying it turned first" : "print runs across the page");
+    const order = lying ? [sideways, upright, flipped, [small]] : [upright, flipped, sideways, [small]];
 
     // The passport-trained data is on this site; if it cannot be fetched, general English data still reads many scans.
     const worker = await getWorker("mrz", onProgress).catch((e) => {
@@ -286,10 +291,12 @@ export async function readPassportMrz(src: Blob, onProgress?: OcrProgress, trace
       }
       return null;
     };
-    const found = (await run(upright)) ?? (best ? null : await run(turned)) ?? (await run([small]));
-    if (found) {
-      onProgress?.("Done", 100);
-      return found;
+    for (const list of order) {
+      const found = await run(list);
+      if (found) {
+        onProgress?.("Done", 100);
+        return found;
+      }
     }
     onProgress?.("Done", 100);
     return best;
@@ -330,10 +337,7 @@ type Zone = { x0: number; y0: number; x1: number; y1: number; letter: number };
 function mrzZone(blocks: Block[]): Zone | null {
   const rows = blocks
     .flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
-    .filter((l) => {
-      const t = normaliseMrzLine(l.text.replace(/\s+/g, ""));
-      return t.length >= 28 && (t.match(/</g)?.length ?? 0) >= 3;
-    })
+    .filter((l) => looksLikeMrzLine(l.text))
     .sort((a, b) => a.bbox.y0 - b.bbox.y0);
   if (!rows.length) return null;
   const tall = (l: Line) => l.bbox.y1 - l.bbox.y0;
@@ -471,6 +475,40 @@ function skewOf(page: HTMLCanvasElement): number {
     if (v > top) (top = v), (best = deg);
   }
   return Math.abs(best) >= 0.6 && top > flat * 1.04 ? best : 0;
+}
+
+/**
+ * True when the print on the page runs down it rather than across: a scan
+ * lying on its side. Lines of print leave the rows of a page alternately dark
+ * and empty, so counting dark points row by row gives a spiky profile in the
+ * direction the lines run and a flat one across them. Only decides which way
+ * round to try first, so a wrong answer costs time, not a read.
+ */
+function onItsSide(src: Raster): boolean {
+  const page = draw(src, { scale: Math.min(1, 900 / Math.max(src.width, src.height)) });
+  const w = page.width;
+  const h = page.height;
+  const d = page.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4]! < 150) (xs.push(x), ys.push(y));
+  if (xs.length < 400) return false;
+  const spikes = (deg: number, span: number) => {
+    const sin = Math.sin((deg * Math.PI) / 180);
+    const cos = Math.cos((deg * Math.PI) / 180);
+    const rows = new Float64Array(2 * (w + h) + 2);
+    for (let i = 0; i < xs.length; i++) rows[Math.round(ys[i]! * cos - xs[i]! * sin) + w + h]!++;
+    let sum = 0;
+    for (let i = 0; i < rows.length; i++) sum += rows[i]! * rows[i]!;
+    return (sum * span) / (xs.length * xs.length);
+  };
+  let across = 0;
+  let down = 0;
+  for (let lean = -6; lean <= 6; lean += 1.5) {
+    across = Math.max(across, spikes(lean, h));
+    down = Math.max(down, spikes(90 + lean, w));
+  }
+  return down > across * 1.15;
 }
 
 /** The page turned by a few degrees so its text lines run level. */

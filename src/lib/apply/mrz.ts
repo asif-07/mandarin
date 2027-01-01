@@ -74,21 +74,62 @@ export function normaliseMrzLine(raw: string): string {
     .trim();
 }
 
-/** Pick the two TD3 lines out of free OCR text (handles stray spaces and short reads). */
+/** A digit, or a letter a reader commonly takes one for. */
+const DIGIT = "[0-9OQDILZSBG]";
+/** How the second line always starts: number, check digit, country, birth date, check digit, sex, expiry, check digit. */
+const LINE2_START = new RegExp(`^[A-Z0-9<]{9}${DIGIT}[A-Z0-9<]{3}${DIGIT}{7}[MFX<]${DIGIT}{7}`);
+/** How the first line starts: P, a filler (or a letter it was taken for), the country, the name. */
+const LINE1_START = /^P[<KLC][A-Z]{3}[A-Z<]{6}/;
+
+/** Every place in a read line where a machine-readable line starts, as its 44 characters. */
+function windows(line: string, start: RegExp, least: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i + least <= line.length; i++) if (start.test(line.slice(i))) out.push(line.slice(i, i + 44).padEnd(44, "<"));
+  return out;
+}
+
+const tidy = (raw: string) => normaliseMrzLine(raw.replace(/\s+/g, ""));
+
+/** True when a read line holds (part of) one of the two machine-readable lines. */
+export function looksLikeMrzLine(raw: string): boolean {
+  const l = tidy(raw);
+  if (windows(l, LINE2_START, 28).length) return true;
+  if (windows(l, LINE1_START, 11).some((w) => w.includes("<<"))) return true;
+  return l.length >= 28 && (l.match(/</g)?.length ?? 0) >= 3;
+}
+
+/**
+ * Pick the two TD3 lines out of free OCR text.
+ *
+ * The lines are found by their shape, not by their length or by counting
+ * fillers: a real second line may carry a personal number and hardly any "<",
+ * and a read line often has other print from the page stuck to either end.
+ * When several places fit, the pair whose check digits agree best wins. A
+ * second line with no first line still gives the number and the dates.
+ */
 export function findMrzLines(text: string): [string, string] | null {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => normaliseMrzLine(l.replace(/\s+/g, "")))
-    .filter((l) => l.length >= 40 && l.length <= 48 && (l.match(/</g)?.length ?? 0) >= 3);
-  for (let i = 0; i < lines.length - 1; i++) {
-    const a = lines[i]!;
-    const b = lines[i + 1]!;
-    if (/^P[A-Z<]/.test(a)) return [a.padEnd(44, "<").slice(0, 44), b.padEnd(44, "<").slice(0, 44)];
+  const lines = text.split(/\r?\n/).map(tidy).filter((l) => l.length >= 11);
+  const firsts: { at: number; line: string; rank: number }[] = [];
+  const seconds: { at: number; line: string }[] = [];
+  lines.forEach((l, at) => {
+    for (const w of windows(l, LINE2_START, 28)) seconds.push({ at, line: w });
+    for (const w of windows(l, LINE1_START, 11)) {
+      if ((w.match(/</g)?.length ?? 0) < 2) continue;
+      firsts.push({ at, line: `P<${w.slice(2)}`, rank: (w[1] === "<" ? 4 : 0) + (w.includes("<<") ? 2 : 0) });
+    }
+  });
+  let best: { pair: [string, string]; points: number } | null = null;
+  for (const s of seconds) {
+    // The first line is the one just above the second; failing that, the most line-like one.
+    const fit = (f: (typeof firsts)[number]) => f.rank + (f.at === s.at - 1 ? 1.5 : f.at < s.at ? 0.5 : 0);
+    const first = [...firsts].sort((x, y) => fit(y) - fit(x))[0];
+    const l1 = first?.line ?? `P<${s.line.slice(10, 13)}`.padEnd(44, "<");
+    const m = parseMrz(l1, s.line);
+    if (!m || !(m.checks.number || m.checks.dob || m.checks.expiry)) continue;
+    const points = Object.values(m.checks).filter(Boolean).length + (first ? 0.5 : 0);
+    if (!best || points > best.points) best = { pair: [l1, s.line], points };
   }
-  // Fallback: any line starting with P< followed by a line with digits in the date positions.
-  const first = lines.find((l) => /^P[A-Z<]/.test(l));
-  const second = lines.find((l) => l !== first && /\d{6}/.test(l));
-  return first && second ? [first.padEnd(44, "<").slice(0, 44), second.padEnd(44, "<").slice(0, 44)] : null;
+  return best?.pair ?? null;
 }
 
 function cleanName(s: string): string {
@@ -102,9 +143,14 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
   if (!/^P/.test(l1)) return null;
 
   const issuing = toAlpha(l1.slice(2, 5)).replace(/</g, "");
-  const [surnameRaw, givenRaw = ""] = l1.slice(5).split("<<");
-  const surname = cleanName(toAlpha(surnameRaw ?? ""));
-  const given = cleanName(toAlpha(givenRaw));
+  const nameField = l1.slice(5);
+  const lead = nameField.match(/^<*/)?.[0].length ?? 0;
+  // Fillers end the name: whatever follows a run of three is not part of it (other print read past the end of the line).
+  const body = nameField.slice(lead).split("<<<")[0] ?? "";
+  const parts = body.split("<<");
+  // "P<IND<<GIVEN<NAMES": a passport with no surname leaves the first part empty.
+  const surname = lead >= 2 ? "" : cleanName(toAlpha(parts[0] ?? ""));
+  const given = cleanName(toAlpha(lead >= 2 ? body : parts.slice(1).join("<")));
 
   let numberRaw = l2.slice(0, 9);
   const numberCheck = toDigits(l2[9] ?? "");
@@ -136,7 +182,7 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
   };
   const sex = sexRaw === "M" ? "M" : sexRaw === "F" ? "F" : sexRaw === "X" ? "X" : null;
   const full = [given, surname].filter(Boolean).join(" ");
-  if (!number && !surname) return null;
+  if (!number && !surname && !given) return null;
   return {
     passport_number: number,
     surname,
@@ -148,8 +194,8 @@ export function parseMrz(line1: string, line2: string): MrzResult | null {
     sex,
     expiry: yymmdd(expiryRaw, "expiry"),
     checks,
-    valid: checks.number && checks.dob && checks.expiry,
-    name_cut: l1[43] !== "<",
+    valid: checks.number && checks.dob && checks.expiry && !!(surname || given),
+    name_cut: !nameField.includes("<<<") && nameField[38] !== "<",
     lines: [l1, l2],
   };
 }

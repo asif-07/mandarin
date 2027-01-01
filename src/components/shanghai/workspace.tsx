@@ -55,7 +55,8 @@ const nameFromFile = (n: string) => {
   const words = stem.replace(/passport|ppt|scan|copy|img|image|whatsapp|document|\d+/gi, " ").replace(/[_\-.()]+/g, " ").replace(/\s+/g, " ").trim();
   return /[a-z]{3,}/i.test(words) ? words : "Applicant";
 };
-const KEY_FIELDS = ["surname", "passport_number", "date_of_birth", "passport_expiry", "sex"] as const;
+// Not the surname: some passports have none.
+const KEY_FIELDS = ["passport_number", "date_of_birth", "passport_expiry", "sex"] as const;
 /** A row whose passport is on file but whose details are still missing: worth reading the scan. */
 const canFillFromScan = (a: WsApplicant) => KEY_FIELDS.some((k) => !a[k]) && !!a.docs.find((d) => d.type === "passport")?.url;
 
@@ -88,7 +89,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
       const res = await registerDocument(a.id, await putFile(a.id, type, file));
       if (!res.ok) throw new Error(res.error);
       // A passport on a row with gaps: read it and fill only what is empty.
-      if (type === "passport" && canReadLocally(file) && (!a.passport_number || !a.date_of_birth || !a.passport_expiry || !a.sex || !a.surname)) {
+      if (type === "passport" && canReadLocally(file) && (!a.passport_number || !a.date_of_birth || !a.passport_expiry || !a.sex)) {
         const m = await readPassportMrz(file).catch(() => null);
         if (m) {
           const read = fromMrz(m);
