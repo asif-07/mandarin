@@ -1701,6 +1701,7 @@ export type Database = {
           stamped_visa_uploaded_at: string | null
           stamped_visa_uploaded_by: string | null
           stamped_visa_shared: boolean
+          ticket_pnr: string | null
           china_entry_at: string | null
           china_entry_confirmed_by: string | null
           china_exit_at: string | null
@@ -1770,6 +1771,7 @@ export type Database = {
           stamped_visa_uploaded_at?: string | null
           stamped_visa_uploaded_by?: string | null
           stamped_visa_shared?: boolean
+          ticket_pnr?: string | null
           china_entry_at?: string | null
           china_entry_confirmed_by?: string | null
           china_exit_at?: string | null
@@ -1839,6 +1841,7 @@ export type Database = {
           stamped_visa_uploaded_at?: string | null
           stamped_visa_uploaded_by?: string | null
           stamped_visa_shared?: boolean
+          ticket_pnr?: string | null
           china_entry_at?: string | null
           china_entry_confirmed_by?: string | null
           china_exit_at?: string | null

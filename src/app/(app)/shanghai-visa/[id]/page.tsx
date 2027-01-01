@@ -23,7 +23,7 @@ export default async function ShanghaiGroupPage({ params }: { params: Promise<{ 
 
   return (
     <Workspace
-      group={{ id: data.group.id, ref: data.group.ref, label: data.group.label, teamName: data.group.teamName, travel_date: data.group.travel_date, travel_end_date: data.group.travel_end_date, hotel_name: data.group.hotel_name, arrival_flight_no: data.group.arrival_flight_no, departure_flight_no: data.group.departure_flight_no, pinned: data.group.visa_route === "shanghai" }}
+      group={{ id: data.group.id, ref: data.group.ref, label: data.group.label, teamName: data.group.teamName, travel_date: data.group.travel_date, travel_end_date: data.group.travel_end_date, hotel_name: data.group.hotel_name, arrival_flight_no: data.group.arrival_flight_no, departure_flight_no: data.group.departure_flight_no, ticket_pnr: data.group.ticket_pnr, pinned: data.group.visa_route === "shanghai" }}
       applicants={data.travellers.map((t) => ({
         id: t.id,
         n: t.n,

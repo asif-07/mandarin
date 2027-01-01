@@ -16,7 +16,7 @@ function revalidate(groupId?: string) {
   revalidatePath("/travel");
 }
 
-export type ShanghaiGroupInput = { label?: string | null; travel_date: string; travel_end_date: string; hotel_name?: string | null; arrival_flight_no?: string | null; departure_flight_no?: string | null };
+export type ShanghaiGroupInput = { label?: string | null; travel_date: string; travel_end_date: string; hotel_name?: string | null; arrival_flight_no?: string | null; departure_flight_no?: string | null; ticket_pnr?: string | null };
 
 /** Create a group straight from the Shanghai Visa workspace. */
 export async function createShanghaiGroup(input: ShanghaiGroupInput): Promise<ActionResult<{ id: string }>> {
@@ -43,7 +43,16 @@ export async function updateShanghaiGroup(id: string, input: ShanghaiGroupInput)
   const supabase = await createClient();
   const { error } = await supabase
     .from("travel_groups")
-    .update({ label: clean(input.label), travel_date: input.travel_date, travel_end_date: input.travel_end_date, hotel_name: clean(input.hotel_name), arrival_flight_no: clean(input.arrival_flight_no, 40), departure_flight_no: clean(input.departure_flight_no, 40) })
+    .update({
+      label: clean(input.label),
+      travel_date: input.travel_date,
+      travel_end_date: input.travel_end_date,
+      hotel_name: clean(input.hotel_name),
+      arrival_flight_no: clean(input.arrival_flight_no, 40),
+      departure_flight_no: clean(input.departure_flight_no, 40),
+      // Left as it is when the caller does not send one.
+      ...(input.ticket_pnr === undefined ? {} : { ticket_pnr: clean(input.ticket_pnr, 40)?.toUpperCase() ?? null }),
+    })
     .eq("id", id);
   if (error) return fail(errorMessage(error, "Could not save the trip details"));
   await supabase.from("travellers").update({ travel_start_date: input.travel_date, travel_end_date: input.travel_end_date }).eq("travel_group_id", id);
@@ -131,4 +140,65 @@ export async function removeShanghaiApplicant(groupId: string, travellerId: stri
   if (error) return fail(errorMessage(error, "Could not remove"));
   revalidate(groupId);
   return ok({ id: travellerId });
+}
+
+/**
+ * Delete an applicant for good: the traveller record and its document rows
+ * go (the files stay in private storage, as everywhere else in the platform).
+ * Someone who applied through the customer portal is not deleted from here,
+ * because their application would be left without its traveller; they can be
+ * taken out of the group instead.
+ */
+export async function deleteShanghaiApplicant(groupId: string, travellerId: string): Promise<ActionResult<{ id: string }>> {
+  await requireProfile();
+  const supabase = await createClient();
+  const { data: t } = await supabase.from("travellers").select("id, portal_application_id").eq("id", travellerId).eq("travel_group_id", groupId).maybeSingle();
+  if (!t) return fail("Applicant not found in this group");
+  if (t.portal_application_id) return fail("This applicant came in through a customer application. Take them out of the group instead of deleting them.");
+  const { error } = await supabase.from("travellers").delete().eq("id", travellerId).eq("travel_group_id", groupId);
+  if (error) return fail(error.code === "23503" ? "This applicant is used elsewhere in the platform (an invoice or a booking). Take them out of the group instead." : errorMessage(error, "Could not delete the applicant"));
+  revalidate(groupId);
+  return ok({ id: travellerId });
+}
+
+/**
+ * Delete a group from the Shanghai Visa workspace. A group that money or a
+ * partner's or customer's request hangs on is refused (take it off the list
+ * instead). With `withApplicants` the applicants added here are deleted too;
+ * otherwise, and always for those who came through the customer portal, they
+ * are kept as travellers without a group. The group's own files (group
+ * ticket, hotel voucher, itinerary) go with it.
+ */
+export async function deleteShanghaiGroup(id: string, withApplicants: boolean): Promise<ActionResult<{ id: string; deleted: number; kept: number }>> {
+  await requireProfile();
+  const supabase = await createClient();
+  const { data: g } = await supabase.from("travel_groups").select("id").eq("id", id).maybeSingle();
+  if (!g) return fail("Group not found");
+  const used = await Promise.all([
+    supabase.from("invoices").select("id", { count: "exact", head: true }).eq("travel_group_id", id),
+    supabase.from("deals").select("id", { count: "exact", head: true }).eq("travel_group_id", id),
+    supabase.from("expenses").select("id", { count: "exact", head: true }).eq("travel_group_id", id),
+    supabase.from("arrival_requests").select("id", { count: "exact", head: true }).eq("group_id", id),
+    supabase.from("portal_applications").select("id", { count: "exact", head: true }).eq("travel_group_id", id),
+  ]);
+  const failed = used.find((u) => u.error);
+  if (failed?.error) return fail(errorMessage(failed.error, "Could not check what this group is used for"));
+  const linked = ["an invoice", "a deal", "an expense", "an arrival request", "a customer application"].filter((_, i) => (used[i]?.count ?? 0) > 0);
+  if (linked.length) return fail(`This group has ${linked.join(", ")} linked to it, so it cannot be deleted here. Take it off the Shanghai Visa list instead.`);
+
+  const { data: people, error: peopleErr } = await supabase.from("travellers").select("id, portal_application_id").eq("travel_group_id", id);
+  if (peopleErr) return fail(errorMessage(peopleErr, "Could not read the applicants"));
+  const removable = withApplicants ? (people ?? []).filter((p) => !p.portal_application_id).map((p) => p.id) : [];
+  let deleted = 0;
+  for (const pid of removable) {
+    // One at a time: someone used elsewhere is kept, and the rest still go.
+    const { error } = await supabase.from("travellers").delete().eq("id", pid).eq("travel_group_id", id);
+    if (!error) deleted++;
+  }
+  const { error: freeErr } = await supabase.from("travellers").update({ travel_group_id: null, visa_no: null }).eq("travel_group_id", id);
+  if (freeErr) return fail(errorMessage(freeErr, "Could not take the applicants out of the group"));
+  const { error } = await supabase.from("travel_groups").delete().eq("id", id);
+  if (error) return fail(errorMessage(error, "Could not delete the group"));
+  revalidate();
+  return ok({ id, deleted, kept: (people?.length ?? 0) - deleted });
 }

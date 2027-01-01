@@ -98,12 +98,14 @@ function getPdfLib(): Promise<PdfLib> {
 }
 
 /** The first pages of a PDF as images, plus whatever text the file itself carries. */
-async function openPdf(src: Blob): Promise<{ pages: HTMLCanvasElement[]; text: string }> {
+async function openPdf(src: Blob): Promise<{ pages: HTMLCanvasElement[]; text: string; spaced: string }> {
   const lib = await getPdfLib();
   const task = lib.getDocument({ data: new Uint8Array(await src.arrayBuffer()), wasmUrl: `${PDF_ASSETS}wasm/` });
   const doc = await task.promise;
   const pages: HTMLCanvasElement[] = [];
   let text = "";
+  // The same text with a space between the pieces the PDF stores separately (table cells, mostly).
+  let spaced = "";
   try {
     for (let n = 1; n <= Math.min(doc.numPages, PDF_MAX_PAGES); n++) {
       const page = await doc.getPage(n);
@@ -120,14 +122,20 @@ async function openPdf(src: Blob): Promise<{ pages: HTMLCanvasElement[]; text: s
       await page.render({ canvas, canvasContext: ctx, viewport }).promise;
       pages.push(canvas);
       const content = await page.getTextContent().catch(() => null);
-      if (content) for (const item of content.items) if ("str" in item) text += item.str + (item.hasEOL ? "\n" : "");
+      if (content)
+        for (const item of content.items)
+          if ("str" in item) {
+            text += item.str + (item.hasEOL ? "\n" : "");
+            spaced += item.str + (item.hasEOL ? "\n" : " ");
+          }
       text += "\n";
+      spaced += "\n";
       page.cleanup();
     }
   } finally {
     void task.destroy();
   }
-  return { pages, text };
+  return { pages, text, spaced };
 }
 
 /** Decode a photo into a bitmap; HEIC cannot be decoded in the browser. */
@@ -152,10 +160,10 @@ async function bitmapFor(src: Blob): Promise<ImageBitmap | null> {
 }
 
 /** A photo or a PDF as drawable pages. Empty when the format cannot be decoded here. */
-async function rastersFor(src: Blob): Promise<{ pages: Raster[]; text: string; pdf: boolean }> {
+async function rastersFor(src: Blob): Promise<{ pages: Raster[]; text: string; spaced: string; pdf: boolean }> {
   if (await isPdf(src)) return { ...(await openPdf(src)), pdf: true };
   const bitmap = await bitmapFor(src);
-  return { pages: bitmap ? [bitmap] : [], text: "", pdf: false };
+  return { pages: bitmap ? [bitmap] : [], text: "", spaced: "", pdf: false };
 }
 const release = (pages: Raster[]) => pages.forEach((p) => "close" in p && p.close());
 
@@ -326,6 +334,37 @@ export async function readPanNumber(src: Blob, onProgress?: OcrProgress): Promis
     const { data } = await worker.recognize(canvas);
     onProgress?.("Done", 100);
     return pick(data.text ?? "");
+  } finally {
+    release(pages);
+  }
+}
+
+/**
+ * The text of a document such as an air ticket. A PDF made by an airline or
+ * an agency carries its text, which is exact and instant; a scan or a photo
+ * is read page by page with the general reading data, and `scanned` says so
+ * (that text can have look-alike letters swapped).
+ */
+export async function readDocumentText(src: Blob, onProgress?: OcrProgress): Promise<{ text: string; scanned: boolean }> {
+  onProgress?.("Opening the file", 2);
+  const { pages, text, spaced } = await rastersFor(src);
+  if (!pages.length) throw new Error("this file format cannot be read here");
+  try {
+    // Enough real words in the PDF itself: no need to read the picture of it.
+    if ((spaced.match(/[A-Za-z]{3,}/g)?.length ?? 0) >= 12) {
+      onProgress?.("Done", 100);
+      return { text: `${spaced}\n${text}`, scanned: false };
+    }
+    const worker = await getWorker("eng", onProgress);
+    await worker.setParameters({ tessedit_char_whitelist: "", preserve_interword_spaces: "1" });
+    let out = "";
+    for (const [i, p] of pages.entries()) {
+      onProgress?.(pages.length > 1 ? `Reading page ${i + 1} of ${pages.length}` : "Reading the ticket", 55);
+      const { data } = await worker.recognize(draw(p, { scale: Math.min(2, 2000 / p.width) }));
+      out += `${data.text ?? ""}\n`;
+    }
+    onProgress?.("Done", 100);
+    return { text: out, scanned: true };
   } finally {
     release(pages);
   }

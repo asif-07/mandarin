@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, CircleAlert, Eye, FileText, FolderDown, Loader2, Pin, ScanLine, Trash2, TriangleAlert, Upload, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
-import { registerDocument, registerGroupDocument } from "@/lib/actions/documents";
-import { addShanghaiApplicant, noteShanghaiScanUnread, pinShanghaiGroup, removeShanghaiApplicant, updateShanghaiApplicant, updateShanghaiGroup, type ApplicantDetails } from "@/lib/actions/shanghai";
+import { deleteDocument, deleteGroupDocument, registerDocument, registerGroupDocument } from "@/lib/actions/documents";
+import { addShanghaiApplicant, deleteShanghaiApplicant, deleteShanghaiGroup, noteShanghaiScanUnread, pinShanghaiGroup, removeShanghaiApplicant, updateShanghaiApplicant, updateShanghaiGroup, type ApplicantDetails } from "@/lib/actions/shanghai";
 import { moveVisaApplicant } from "@/lib/actions/visa-pack";
-import { canReadLocally, fetchStoredImage, readPassportMrz } from "@/components/apply/passport-ocr";
+import { canReadLocally, fetchStoredImage, readDocumentText, readPassportMrz } from "@/components/apply/passport-ocr";
+import { parseTicket, type TicketRead } from "@/lib/visa/ticket";
 import { nationalityLabel, type MrzResult } from "@/lib/apply/mrz";
 import { checkUploadFile } from "@/lib/validation/travel";
 import { BUCKETS } from "@/lib/constants";
@@ -18,19 +19,19 @@ import { formatDate } from "@/lib/format";
 export type WsDoc = { id: string; type: string; name: string; image: boolean; url: string | null };
 export type WsIssue = { level: "error" | "warn"; text: string };
 export type WsApplicant = ApplicantDetails & { id: string; n: number; title: string; ref: string; docs: WsDoc[]; issues: WsIssue[] };
-export type WsGroup = { id: string; ref: string; label: string | null; teamName: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; pinned: boolean };
+export type WsGroup = { id: string; ref: string; label: string | null; teamName: string; travel_date: string; travel_end_date: string; hotel_name: string | null; arrival_flight_no: string | null; departure_flight_no: string | null; ticket_pnr: string | null; pinned: boolean };
 
 const ACCEPT = ".pdf,.jpg,.jpeg,.png,.heic,.heif";
 const SLOTS = [
-  { type: "passport", label: "PPT", hint: "Passport page" },
-  { type: "photo", label: "Photo", hint: "White background" },
-  { type: "flight_ticket", label: "TKT", hint: "Air ticket" },
-  { type: "hotel_booking", label: "Hotel", hint: "Booking" },
+  { type: "passport", label: "PPT", hint: "Passport page", what: "passport" },
+  { type: "photo", label: "Photo", hint: "White background", what: "photo" },
+  { type: "flight_ticket", label: "TKT", hint: "Air ticket", what: "air ticket" },
+  { type: "hotel_booking", label: "Hotel", hint: "Booking", what: "hotel booking" },
 ] as const;
 const GROUP_SLOTS = [
-  { type: "flight_ticket", label: "Group TKT", hint: "One ticket for all" },
-  { type: "hotel_booking", label: "Group hotel", hint: "Voucher with all names" },
-  { type: "itinerary", label: "Itinerary", hint: "Whole plan in China" },
+  { type: "flight_ticket", label: "Group TKT", hint: "One ticket for all", what: "group ticket" },
+  { type: "hotel_booking", label: "Group hotel", hint: "Voucher with all names", what: "group hotel voucher" },
+  { type: "itinerary", label: "Itinerary", hint: "Whole plan in China", what: "itinerary" },
 ] as const;
 
 /** Upload a file to the private bucket and return what the register actions need. */
@@ -69,6 +70,8 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
   const [reading, setReading] = useState(false);
   /** What the reader is doing right now, shown on the button so a wait is never a bare spinner. */
   const [readStep, setReadStep] = useState("");
+  /** The delete-group dialog: closed, open, or working on one of its two choices. */
+  const [deleting, setDeleting] = useState<null | "ask" | "all" | "group">(null);
   const [over, setOver] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState({ given: "", surname: "" });
@@ -206,6 +209,32 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
     refresh();
   }
 
+  /** Delete one uploaded file. The details already read from it stay in the row. */
+  async function removeFile(doc: WsDoc, what: string, groupFile = false) {
+    if (!confirm(`Delete the ${what}?\n\n${doc.name}\n\nIt is taken out of this group and out of the download. Details already filled in are kept.`)) return;
+    const key = `del:${doc.id}`;
+    mark(key, true);
+    const res = groupFile ? await deleteGroupDocument(doc.id) : await deleteDocument(doc.id);
+    mark(key, false);
+    if (!res.ok) return void toast.error(res.error);
+    toast.success(`The ${what} was deleted`);
+    refresh();
+  }
+
+  async function removeGroup(withApplicants: boolean) {
+    setDeleting(withApplicants ? "all" : "group");
+    const res = await deleteShanghaiGroup(group.id, withApplicants).catch((e) => ({ ok: false as const, error: e instanceof Error ? e.message : "Could not delete the group" }));
+    if (!res.ok) {
+      setDeleting("ask");
+      return void toast.error(res.error);
+    }
+    // A full page load: the group no longer exists, so nothing of this screen should linger.
+    window.location.assign("/shanghai-visa");
+  }
+
+  // The tickets the flight details can be read from: the group's ticket, or else each applicant's own.
+  const tickets = (gdoc("flight_ticket") ? [gdoc("flight_ticket")!] : applicants.flatMap((a) => a.docs.filter((d) => d.type === "flight_ticket"))).filter((d) => d.url);
+
   async function addByName(e: React.FormEvent) {
     e.preventDefault();
     if (!adding.given.trim() && !adding.surname.trim()) return;
@@ -230,13 +259,41 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
               <Pin /> Add to Shanghai Visa list
             </button>
           )}
+          <button type="button" className="sv-btn sv-btn--sm sv-btn--ghost sv-btn--danger" onClick={() => setDeleting("ask")}>
+            <Trash2 /> Delete group
+          </button>
         </div>
       </div>
+
+      {deleting && (
+        <div className="sv-modal" role="dialog" aria-modal="true" aria-labelledby="sv-del-title" onKeyDown={(e) => e.key === "Escape" && deleting === "ask" && setDeleting(null)}>
+          <div className="sv-modal-card">
+            <h2 id="sv-del-title" className="sv-h2">Delete {title}?</h2>
+            <p className="mt-2 text-sm text-[var(--sv-ink-2)]">
+              The group {group.ref} is removed, with its group ticket, hotel voucher and itinerary. This cannot be undone.
+              {applicants.length > 0 && ` It has ${applicants.length} applicant${applicants.length === 1 ? "" : "s"}: choose what happens to them.`}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {applicants.length > 0 && (
+                <button type="button" className="sv-btn sv-btn--bad" disabled={deleting !== "ask"} onClick={() => void removeGroup(true)}>
+                  {deleting === "all" ? <Loader2 className="sv-spin" /> : <Trash2 />} Delete the group and its {applicants.length} applicant{applicants.length === 1 ? "" : "s"}
+                </button>
+              )}
+              <button type="button" className={`sv-btn ${applicants.length ? "" : "sv-btn--bad"}`} disabled={deleting !== "ask"} onClick={() => void removeGroup(false)}>
+                {deleting === "group" ? <Loader2 className="sv-spin" /> : <Trash2 />} {applicants.length ? "Delete the group only, keep the applicants as travellers" : "Delete the group"}
+              </button>
+              <button type="button" className="sv-btn sv-btn--ghost" disabled={deleting !== "ask"} autoFocus onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
           {/* Trip */}
-          <TripBar key={`${group.travel_date}${group.travel_end_date}${group.label}${group.hotel_name}${group.arrival_flight_no}`} group={group} title={title} onSaved={refresh} />
+          <TripBar key={`${group.travel_date}${group.travel_end_date}${group.label}${group.hotel_name}${group.arrival_flight_no}${group.departure_flight_no}${group.ticket_pnr}`} group={group} title={title} tickets={tickets} onSaved={refresh} />
 
           {/* Add applicants */}
           <section className="space-y-3">
@@ -333,7 +390,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
                     </div>
                     <div className="sv-tiles">
                       {SLOTS.map((s) => (
-                        <Tile key={s.type} label={s.label} hint={s.hint} doc={a.docs.find((d) => d.type === s.type)} covered={(s.type === "flight_ticket" || s.type === "hotel_booking") && !!gdoc(s.type)} required={s.type === "passport" || s.type === "photo"} busy={!!busy[`${a.id}:${s.type}`]} onFile={(f) => void uploadFor(a, s.type, f)} />
+                        <Tile key={s.type} label={s.label} hint={s.hint} doc={a.docs.find((d) => d.type === s.type)} covered={(s.type === "flight_ticket" || s.type === "hotel_booking") && !!gdoc(s.type)} required={s.type === "passport" || s.type === "photo"} busy={!!busy[`${a.id}:${s.type}`] || !!busy[`del:${a.docs.find((d) => d.type === s.type)?.id}`]} onFile={(f) => void uploadFor(a, s.type, f)} onDelete={(doc) => void removeFile(doc, `${s.what} of ${a.title.replace(/^\d+\s/, "")}`)} />
                       ))}
                     </div>
                     {open === a.id && <Editor groupId={group.id} a={a} onDone={() => (setOpen(null), refresh())} onRemoved={refresh} />}
@@ -364,7 +421,7 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
             </div>
             <div className="grid grid-cols-3 gap-2 pb-4 sm:max-w-md">
               {GROUP_SLOTS.map((s) => (
-                <Tile key={s.type} label={s.label} hint={s.hint} doc={gdoc(s.type)} required={s.type === "itinerary"} busy={!!busy[`group:${s.type}`]} onFile={(f) => void uploadGroup(s.type, f)} />
+                <Tile key={s.type} label={s.label} hint={s.hint} doc={gdoc(s.type)} required={s.type === "itinerary"} busy={!!busy[`group:${s.type}`] || !!busy[`del:${gdoc(s.type)?.id}`]} onFile={(f) => void uploadGroup(s.type, f)} onDelete={(doc) => void removeFile(doc, s.what, true)} />
               ))}
             </div>
             <p className="mt-3 text-sm text-[var(--sv-ink-2)]">A group ticket or group hotel voucher covers everyone who has no file of their own. The itinerary is always one file for the group.</p>
@@ -452,25 +509,81 @@ export function Workspace({ group, applicants, groupDocs, groupIssues, sheet }: 
 }
 
 /** Trip details, saved when a field loses focus. */
-function TripBar({ group, title, onSaved }: { group: WsGroup; title: string; onSaved: () => void }) {
-  const [v, setV] = useState({ label: group.label ?? "", travel_date: group.travel_date, travel_end_date: group.travel_end_date, arrival_flight_no: group.arrival_flight_no ?? "", hotel_name: group.hotel_name ?? "" });
+function TripBar({ group, title, tickets, onSaved }: { group: WsGroup; title: string; tickets: WsDoc[]; onSaved: () => void }) {
+  const [v, setV] = useState({
+    label: group.label ?? "",
+    travel_date: group.travel_date,
+    travel_end_date: group.travel_end_date,
+    arrival_flight_no: group.arrival_flight_no ?? "",
+    departure_flight_no: group.departure_flight_no ?? "",
+    ticket_pnr: group.ticket_pnr ?? "",
+    hotel_name: group.hotel_name ?? "",
+  });
   const saved = useRef(JSON.stringify(v));
   const [saving, setSaving] = useState(false);
+  /** Reading the ticket: the step shown on the button, then what was found, waiting to be confirmed. */
+  const [step, setStep] = useState("");
+  const [found, setFound] = useState<TicketRead | null>(null);
+  const [pick, setPick] = useState<{ arrival: string | null; departure: string | null }>({ arrival: null, departure: null });
   async function save(next = v) {
     const s = JSON.stringify(next);
     if (s === saved.current) return;
     setSaving(true);
-    const res = await updateShanghaiGroup(group.id, { ...next, departure_flight_no: group.departure_flight_no });
+    const res = await updateShanghaiGroup(group.id, next);
     setSaving(false);
     if (!res.ok) return void toast.error(res.error);
     saved.current = s;
     onSaved();
+  }
+  async function readTicket() {
+    if (!tickets.length || step) return;
+    setFound(null);
+    setStep("Opening the ticket");
+    try {
+      const pnrs: string[] = [];
+      let best: TicketRead | null = null;
+      const list = tickets.slice(0, 6);
+      for (const [i, doc] of list.entries()) {
+        const count = list.length > 1 ? `Ticket ${i + 1} of ${list.length} · ` : "";
+        const { text, scanned } = await readDocumentText(await fetchStoredImage(doc.url!), (label) => setStep(`${count}${label}`));
+        const r = parseTicket(text, { entry: v.travel_date, exit: v.travel_end_date }, scanned);
+        if (r.pnr && !pnrs.includes(r.pnr)) pnrs.push(r.pnr);
+        // The flights come from the first ticket that shows any: the group flies together.
+        if (!best?.flights.length && r.flights.length) best = r;
+      }
+      const all: TicketRead = { pnr: pnrs.join(", ") || null, flights: best?.flights ?? [], arrival: best?.arrival ?? null, departure: best?.departure ?? null };
+      if (!all.pnr && !all.flights.length) return void toast.message("No PNR or flight number was found on the ticket. Type them in, or upload a clearer copy.");
+      setPick({ arrival: all.arrival, departure: all.departure });
+      setFound(all);
+    } catch (e) {
+      toast.error(`The ticket could not be read: ${e instanceof Error ? e.message : "unknown error"}`);
+    } finally {
+      setStep("");
+    }
+  }
+  function applyFound() {
+    if (!found) return;
+    const next = { ...v, arrival_flight_no: pick.arrival ?? v.arrival_flight_no, departure_flight_no: pick.departure ?? v.departure_flight_no, ticket_pnr: found.pnr ?? v.ticket_pnr };
+    setV(next);
+    setFound(null);
+    void save(next);
   }
   const field = (k: keyof typeof v, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="sv-field">
       <span className="sv-label">{label}</span>
       <input className="sv-input" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} onBlur={() => void save()} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} {...props} />
     </label>
+  );
+  const choice = (which: "arrival" | "departure", label: string) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="sv-label w-[116px] shrink-0">{label}</span>
+      {found!.flights.map((f) => (
+        <button key={f.no} type="button" className={`sv-chip ${pick[which] === f.no ? "is-on" : ""}`} aria-pressed={pick[which] === f.no} onClick={() => setPick({ ...pick, [which]: pick[which] === f.no ? null : f.no })}>
+          {f.no}
+          {f.date ? <span className="sv-chip-note">{formatDate(f.date)}</span> : null}
+        </button>
+      ))}
+    </div>
   );
   return (
     <section className="sv-card p-[18px]">
@@ -481,19 +594,52 @@ function TripBar({ group, title, onSaved }: { group: WsGroup; title: string; onS
         </div>
         <span className="sv-meta flex items-center gap-1.5">{saving ? <Loader2 className="sv-spin size-3.5" /> : <Check className="size-3.5 text-[var(--sv-ok)]" />} {saving ? "Saving" : "Saved"}</span>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-[1.3fr_1fr_1fr_0.8fr_1.3fr] [&>label:first-child]:col-span-2 lg:[&>label:first-child]:col-span-1">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4 [&>label:first-child]:col-span-2 lg:[&>label:first-child]:col-span-1">
         {field("label", "Group name", { placeholder: `${group.teamName} team` })}
         {field("travel_date", "Entry date", { type: "date" })}
         {field("travel_end_date", "Exit date", { type: "date", min: v.travel_date })}
-        {field("arrival_flight_no", "Flight", { placeholder: "MU 592" })}
         {field("hotel_name", "Hotel", { placeholder: "Hotel name" })}
+        {field("arrival_flight_no", "Arrival flight", { placeholder: "MU 564" })}
+        {field("departure_flight_no", "Return flight", { placeholder: "MU 563" })}
+        {field("ticket_pnr", "PNR", { placeholder: "Booking reference", autoCapitalize: "characters" })}
+        <div className="sv-field col-span-2 lg:col-span-1">
+          <span className="sv-label">From the ticket</span>
+          <button type="button" className="sv-btn w-full justify-center" disabled={!tickets.length || !!step} onClick={() => void readTicket()} title={tickets.length ? "Read the PNR and flight numbers from the uploaded ticket" : "Upload the air ticket first"}>
+            {step ? <Loader2 className="sv-spin" /> : <ScanLine />} <span className="truncate">{step || (tickets.length ? "Read PNR and flights" : "Upload a ticket first")}</span>
+          </button>
+        </div>
       </div>
+      {found && (
+        <div className="sv-found mt-3" role="status">
+          <p className="text-sm font-bold">Found on the ticket. Check it, then use it.</p>
+          <div className="mt-2 space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="sv-label w-[116px] shrink-0">PNR</span>
+              <span className="font-mono text-sm font-bold">{found.pnr ?? "not found"}</span>
+            </div>
+            {found.flights.length > 0 ? (
+              <>
+                {choice("arrival", "Arrival flight")}
+                {choice("departure", "Return flight")}
+              </>
+            ) : (
+              <p className="text-sm text-[var(--sv-ink-2)]">No flight number was found.</p>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="sv-btn sv-btn--sm sv-btn--ink" onClick={applyFound}>
+              <Check /> Use these
+            </button>
+            <button type="button" className="sv-btn sv-btn--sm sv-btn--ghost" onClick={() => setFound(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
-
-/** A document slot: click or drop to upload; filled slots show the scan and open on click. */
-function Tile({ label, hint, doc, covered = false, required = false, busy, onFile }: { label: string; hint: string; doc?: WsDoc; covered?: boolean; required?: boolean; busy: boolean; onFile: (f: File) => void }) {
+function Tile({ label, hint, doc, covered = false, required = false, busy, onFile, onDelete }: { label: string; hint: string; doc?: WsDoc; covered?: boolean; required?: boolean; busy: boolean; onFile: (f: File) => void; onDelete?: (doc: WsDoc) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const state = doc ? "is-filled" : covered ? "is-covered" : required ? "is-missing" : "";
@@ -533,6 +679,11 @@ function Tile({ label, hint, doc, covered = false, required = false, busy, onFil
         <span className="sv-tile-label">{label}</span>
         {!busy && !doc && <span className="sv-tile-hint">{covered ? "team file" : hint}</span>}
       </button>
+      {doc && !busy && onDelete && (
+        <button type="button" className="sv-tile-x" aria-label={`Delete this ${label} file`} title="Delete this file" onClick={() => onDelete(doc)}>
+          <X />
+        </button>
+      )}
       {doc && !busy && (
         <button type="button" className="sv-meta absolute -bottom-4 left-0 right-0 text-center underline decoration-dotted hover:text-[var(--sv-ink)]" style={{ fontSize: 10 }} onClick={() => input.current?.click()}>
           replace
@@ -561,6 +712,13 @@ function Editor({ groupId, a, onDone, onRemoved }: { groupId: string; a: WsAppli
     if (!res.ok) return void toast.error(res.error);
     onRemoved();
   }
+  async function destroy() {
+    if (!confirm(`Delete ${a.title} for good?\n\nThe applicant, their details and their uploaded files are removed. This cannot be undone.`)) return;
+    const res = await deleteShanghaiApplicant(groupId, a.id);
+    if (!res.ok) return void toast.error(res.error);
+    toast.success(`${a.title.replace(/^\d+\s/, "")} was deleted`);
+    onRemoved();
+  }
   const f = (k: keyof ApplicantDetails, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="sv-field">
       <span className="sv-label">{label}</span>
@@ -584,9 +742,12 @@ function Editor({ groupId, a, onDone, onRemoved }: { groupId: string; a: WsAppli
           <option value="X">X</option>
         </select>
       </label>
-      <div className="flex items-end justify-end gap-2">
-        <button type="button" className="sv-btn sv-btn--ghost sv-btn--sm" onClick={remove} style={{ color: "var(--sv-bad)" }}>
-          <Trash2 /> Remove
+      <div className="flex flex-wrap items-end justify-end gap-2">
+        <button type="button" className="sv-btn sv-btn--ghost sv-btn--sm sv-btn--danger" onClick={destroy}>
+          <Trash2 /> Delete applicant
+        </button>
+        <button type="button" className="sv-btn sv-btn--ghost sv-btn--sm" onClick={remove}>
+          Take out of group
         </button>
         <button type="submit" className="sv-btn sv-btn--ink" disabled={saving}>
           {saving ? <Loader2 className="sv-spin" /> : <Check />} Save
